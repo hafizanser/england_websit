@@ -8,7 +8,7 @@ const raw = (import.meta.env.VITE_API_BASE || '').trim().replace(/\/+$/, '');
 
 export const API_BASE = raw;
 export const APP_NAME = 'انگلینڈ آرڈرز';
-export const APP_VERSION = '1.3.3';
+export const APP_VERSION = '1.8.4';
 
 /** Order statuses exactly as the England backend stores them (fmcg.order_statuses). Only the labels are Urdu. */
 export const STATUSES = ['pending', 'confirmed', 'packed', 'shipped', 'delivered', 'cancelled'];
@@ -24,15 +24,29 @@ export const STATUS_LABEL = {
 };
 
 /**
- * The four order lists, shown as the segmented tab bar at the top of the Orders screen
- * (right → left in RTL). Each list holds website orders and ERP sales together.
+ * The four order lists, shown as the tab strip at the top of the Orders screen (right → left in RTL), by ORDER date
+ * (ERP invoice date / website placement day, Pakistan time). 19 Nov 2026, exactly as specified by the business:
+ *   آج       today
+ *   گزشتہ کل  yesterday
+ *   پچھلے     the previous calendar week, Monday–Sunday
+ *   تمام      every order
+ * There is no Tomorrow tab, and no label is the bare word "کل" (it means both yesterday and tomorrow).
+ * `needs` = shown only when the server counts that list: an older server answers a list it does not know with
+ * Today's orders, which must never appear under another tab.
  */
 export const TABS = [
-  { key: 'today', label: 'آج کے آرڈر', short: 'آج', icon: 'today', hint: 'آج کی ڈیلیوری' },
-  { key: 'tomorrow', label: 'کل کے آرڈر', short: 'کل', icon: 'tomorrow', hint: 'اگلے دن کی ڈیلیوری' },
-  { key: 'previous', label: 'پچھلے آرڈرز', short: 'پچھلے', icon: 'history', hint: 'گزرے ہوئے دنوں کے آرڈر' },
-  { key: 'all', label: 'تمام آرڈر', short: 'تمام', icon: 'list', hint: 'ویب سائٹ اور ERP کے سب آرڈر' },
+  { key: 'today', label: 'آج', navLabel: 'آج کے آرڈر', icon: 'today', hint: 'آج کی تاریخ کے آرڈر', title: 'آج کے آرڈر' },
+  { key: 'yesterday', label: 'گزشتہ کل', navLabel: 'گزشتہ کل', icon: 'history', hint: 'گزشتہ کل کی تاریخ کے آرڈر', title: 'گزشتہ کل کے آرڈر', needs: 'yesterday' },
+  // An older server's "previous" meant every day before today: shown only with a server that has the new lists.
+  { key: 'previous', label: 'پچھلے', navLabel: 'پچھلے آرڈر', icon: 'calendar', hint: 'پچھلے ہفتے (پیر تا اتوار) کے آرڈر', title: 'پچھلے ہفتے کے آرڈر', needs: 'yesterday' },
+  { key: 'all', label: 'تمام', navLabel: 'تمام آرڈر', icon: 'list', hint: 'ویب سائٹ اور ERP کے سب آرڈر', title: 'تمام آرڈر' },
 ];
+
+/**
+ * The tabs this server supports. Until the first answer all four are shown (no flicker); once the server has
+ * answered, a tab marked `needs` stays only if the server counts that list.
+ */
+export const visibleTabs = (counts) => (counts ? TABS.filter((t) => !t.needs || counts[t.needs] !== undefined) : TABS);
 
 /** Where a record comes from: an England website/dashboard order or an Accountrix ERP sale. */
 /** What the record's number is called: website orders have an order number, ERP sales an invoice number. */

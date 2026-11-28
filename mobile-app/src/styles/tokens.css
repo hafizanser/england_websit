@@ -6,26 +6,26 @@
    ============================================================ */
 :root {
   /* brand */
-  --c-primary: #7a5320;
-  --c-primary-strong: #5f3f15;
-  --c-primary-soft: #f3ecdd;
-  --c-primary-line: #e7d9bd;
-  --grad-brand: linear-gradient(180deg, #a87a3c 0%, #7a5320 100%);
-  --grad-header: linear-gradient(180deg, #c4975a 0%, #9c6f33 100%);
-  --c-accent: #c9a45d;
+  --c-primary: #7b4e18;
+  --c-primary-strong: #5a3810;
+  --c-primary-soft: #f6eee1;
+  --c-primary-line: #e8d9bf;
+  --grad-brand: linear-gradient(180deg, #86561c 0%, #714815 100%);
+  --grad-header: #2c1f13;
+  --c-accent: #c3923f;
   --c-accent-soft: #f3ecdd;
   --on-header: #ffffff;
 
   /* neutrals */
-  --c-bg: #faf8f3;
+  --c-bg: #f5f3ee;
   --c-surface: #ffffff;
-  --c-surface-2: #f4f1ea;
-  --c-ink: #20231f;
-  --c-ink-2: #5f645e;
-  --c-ink-3: #8f887b;
-  --c-border: #e9e2d7;
-  --c-card-line: #efe7d8;
-  --c-card-line-soft: #f1ece3;
+  --c-surface-2: #f3f0ea;
+  --c-ink: #1c1a16;
+  --c-ink-2: #57514a;
+  --c-ink-3: #8a8277;
+  --c-border: #e5dfd4;
+  --c-card-line: #e9e3d8;
+  --c-card-line-soft: #f0ebe3;
   --c-disabled: #cdbfa6;
 
   /* feedback */
@@ -73,16 +73,21 @@
   --sh-sm: 0 1px 2px rgba(32, 35, 31, 0.05), 0 4px 14px rgba(32, 35, 31, 0.05);
   --sh-md: 0 6px 18px rgba(32, 35, 31, 0.14);
   --sh-lg: 0 20px 50px rgba(20, 20, 16, 0.28);
-  --sh-brand: 0 6px 16px rgba(122, 83, 32, 0.3);
-  --sh-bar: 0 6px 16px rgba(122, 83, 32, 0.22);
+  --sh-brand: 0 2px 6px rgba(90, 56, 16, 0.22);
+  --sh-bar: 0 1px 0 rgba(0, 0, 0, 0.06);
   --ease: cubic-bezier(0.3, 0.8, 0.3, 1);
 
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --tab-h: 64px;
-  --r-ctrl: 14px;
-  --r-card: 18px;
-  --sh-card: 0 1px 2px rgba(60, 40, 15, 0.05), 0 6px 18px rgba(60, 40, 15, 0.06);
+  --nav-h: 62px;
+  --bar-h: 58px;
+  --c-header: #2c1f13;
+  --c-header-line: rgba(255, 255, 255, 0.10);
+  --on-header-2: #d9c4a0;
+  --r-ctrl: 12px;
+  --r-card: 16px;
+  --sh-card: 0 1px 2px rgba(40, 28, 12, 0.05), 0 2px 8px rgba(40, 28, 12, 0.04);
   --ring: 0 0 0 3px rgba(201, 164, 93, 0.28);
   --skeleton: linear-gradient(90deg, #f1e9da 0%, #f9f4ea 50%, #f1e9da 100%);
   color-scheme: light;
@@ -94,7 +99,8 @@
   --c-primary-soft: #3a2f1e;
   --c-primary-line: #4a3b25;
   --grad-brand: linear-gradient(180deg, #c9a45d 0%, #a8823d 100%);
-  --grad-header: linear-gradient(180deg, #3a2c1a 0%, #2a2014 100%);
+  --grad-header: #120d08;
+  --c-header: #120d08;
   --c-accent: #d6b06b;
   --c-accent-soft: #33291b;
 

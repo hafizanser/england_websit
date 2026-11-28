@@ -13,6 +13,10 @@
         <item name="windowActionBar">false</item>
         <item name="windowNoTitle">true</item>
         <item name="android:background">@null</item>
+        <!-- 26 Nov 2026 redesign: system bars in the app's dark brown header / bottom-bar colour, light icons. -->
+        <item name="android:statusBarColor">#2E1E0F</item>
+        <item name="android:navigationBarColor">#24170D</item>
+        <item name="android:windowLightStatusBar">false</item>
     </style>
 
 

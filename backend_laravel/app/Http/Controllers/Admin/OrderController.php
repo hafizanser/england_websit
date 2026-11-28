@@ -7,8 +7,10 @@ namespace App\Http\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Repositories\ShopOrderRepo;
 use App\Services\OrderService;
+use App\Services\StaffNotifications;
 use App\Support\Api;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use InvalidArgumentException;
 
 class OrderController extends Controller
@@ -85,7 +87,13 @@ class OrderController extends Controller
         }
 
         $order->updateStatus((int) $id, $status);
-        return Api::ok(['order' => $order->detail((int) $id)]);
+        $detail = $order->detail((int) $id);
+        if ($current !== $status) {
+            // England Orders staff inbox. The history row just written makes this exact move unique.
+            $historyId = (int) DB::table('fmcg_order_status_history')->where('order_id', (int) $id)->max('id');
+            app(StaffNotifications::class)->orderStatusChanged((int) $id, (string) ($detail['code'] ?? ''), $current, $status, $historyId);
+        }
+        return Api::ok(['order' => $detail]);
     }
 
     /** Apply / clear a discount on a single product within an order. */

@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>England Orders API — Documentation</title>
+  <link rel="icon" type="image/png" href="favicon-32x32.png">
+  <link rel="stylesheet" href="swagger-ui.css">
+  <style>
+    body { margin: 0; background: #fafafa; font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+    .doc-bar { background: #3b2a14; color: #fff; padding: 14px 20px; display: flex; flex-wrap: wrap; gap: 10px 22px; align-items: center; }
+    .doc-bar strong { font-size: 16px; margin-right: 8px; }
+    .doc-bar a { color: #f3d48a; text-decoration: none; font-size: 14px; }
+    .doc-bar a:hover { text-decoration: underline; }
+    .doc-note { background: #fff7e6; border-bottom: 1px solid #f0dcb0; color: #5a4310; padding: 10px 20px; font-size: 13px; line-height: 1.5; }
+    .swagger-ui .topbar { display: none; }
+  </style>
+</head>
+<body>
+  <div class="doc-bar">
+    <strong>England Orders API</strong>
+    <a href="openapi.json" download>OpenAPI JSON</a>
+    <a href="openapi.yaml" download>OpenAPI YAML</a>
+    <a href="england-orders-api.postman_collection.json" download>Postman collection</a>
+    <a href="england-orders-production.postman_environment.json" download>Postman env — Production</a>
+    <a href="england-orders-local.postman_environment.json" download>Postman env — Local</a>
+    <a href="screens.json" download>App screen map</a>
+    <a href="builty-sample.jpg" download>Builty test photo (Postman uploads)</a>
+  </div>
+  <div class="doc-note">
+    "Try it out" is limited to <b>GET</b> requests on this page so nothing can be changed by accident. Use Postman with
+    test data (or a local server) for requests that write data. Tokens you enter under <b>Authorize</b> stay in this
+    browser tab only. England Orders app endpoints are grouped by app screen (<b>EO-01 … EO-17</b>); their examples are
+    actual responses for TEST records.
+  </div>
+  <div id="swagger-ui"></div>
+  <script src="swagger-ui-bundle.js" charset="UTF-8"></script>
+  <script>
+    window.addEventListener('load', function () {
+      window.ui = SwaggerUIBundle({
+        url: 'openapi.json',
+        dom_id: '#swagger-ui',
+        deepLinking: true,
+        docExpansion: 'none',
+        defaultModelsExpandDepth: 0,
+        displayRequestDuration: true,
+        filter: true,
+        persistAuthorization: false,
+        tryItOutEnabled: false,
+        supportedSubmitMethods: ['get'],
+        validatorUrl: null,
+        presets: [SwaggerUIBundle.presets.apis],
+        layout: 'BaseLayout'
+      });
+    });
+  </script>
+</body>
+</html>

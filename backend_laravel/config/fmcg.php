@@ -54,8 +54,34 @@ return [
         'token' => (string) env('ERP_SALES_TOKEN', ''),            // the ERP keeps only its sha256
         'timeout' => (int) env('ERP_SALES_TIMEOUT', 8),            // seconds per request
         'sync_seconds' => (int) env('ERP_SALES_SYNC_SECONDS', 60), // a list request refreshes at most this often
-        'reconcile_days' => (int) env('ERP_SALES_RECONCILE_DAYS', 120), // window checked for sales deleted in the ERP
+        // Days checked for sales deleted in / missing from the ERP feed. 0 (default, 18 Nov 2026) = the whole
+        // history, so no invoice date is ever cut off; a positive number narrows it to that many recent days.
+        'reconcile_days' => (int) env('ERP_SALES_RECONCILE_DAYS', 0),
         'max_pages' => (int) env('ERP_SALES_MAX_PAGES', 20),       // per sync run (100 sales a page)
+        // Safety (18 Nov 2026). The deletion check never hides more than this many invoices at once when that is also
+        // more than this share of the checked ones (an empty or cut-short ERP id list); it pauses and records an error.
+        'hide_guard_count' => (int) env('ERP_SALES_HIDE_GUARD_COUNT', 3),
+        'hide_guard_share' => (float) env('ERP_SALES_HIDE_GUARD_SHARE', 0.2),
+        // A newly copied invoice is announced only if the ERP created it after the previous successful sync, less
+        // this many hours (late commits, short outages). Older invoices that appear later are history: silent.
+        'announce_window_hours' => (int) env('ERP_SALES_ANNOUNCE_WINDOW_HOURS', 24),
+        // Invoice payment status (20 Nov 2026). Receipts and applied credit in the ERP do not change the sale, so the
+        // payment of copied invoices is re-read from the ERP's /sales/payments: at most this many invoices per run
+        // (longest unchecked first, so all of them rotate), and at most every this many minutes. 0 max = off.
+        'payment_refresh_max' => (int) env('ERP_SALES_PAYMENT_REFRESH_MAX', 1000),
+        'payment_refresh_minutes' => (int) env('ERP_SALES_PAYMENT_REFRESH_MINUTES', 2),
+        // A payment status the ERP has not confirmed for this many hours is not shown (no colour instead of an old
+        // one) — e.g. while the ERP is unreachable or its feed was rolled back. 0 = no limit.
+        'payment_max_age_hours' => (int) env('ERP_SALES_PAYMENT_MAX_AGE_HOURS', 24),
+    ],
+
+    // Push notifications to the staff app (Firebase Cloud Messaging HTTP v1, App\Services\Push).
+    // FCM_CREDENTIALS = absolute path to the Firebase service-account JSON key, kept OUTSIDE the web
+    // root (e.g. /home1/codelpsc/private/firebase-england-orders.json). Empty or unreadable = push off;
+    // the in-app inbox works either way.
+    'push' => [
+        'credentials' => (string) env('FCM_CREDENTIALS', ''),
+        'timeout' => (int) env('FCM_TIMEOUT', 6),
     ],
 
     'ffmpeg_path'  => env('FMCG_FFMPEG_PATH', 'ffmpeg'),

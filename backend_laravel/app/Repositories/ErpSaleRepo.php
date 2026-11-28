@@ -56,6 +56,53 @@ class ErpSaleRepo extends BaseRepo
         return is_array($rows) ? array_values(array_filter($rows, 'is_array')) : [];
     }
 
+    /**
+     * The invoice's payment status for the app (20 Nov 2026), exactly as the Accountrix ERP reported it for THIS
+     * invoice (cash/bank received on it plus receipt amounts applied to it — never the customer's overall balance).
+     * null = not reported (yet), or not confirmed by the ERP within payment_max_age_hours (the ERP unreachable or
+     * its feed rolled back): the app then shows no payment colour rather than an old one. Amounts are whole-invoice
+     * figures, like `total`.
+     */
+    public static function payment(array $e): ?array
+    {
+        $status = (string) ($e['payment_status'] ?? '');
+        if (!in_array($status, ['paid', 'partial', 'unpaid'], true) || empty($e['payment_checked_at'])) {
+            return null;
+        }
+        $maxAge = (int) config('fmcg.erp_sales.payment_max_age_hours', 24);
+        if ($maxAge > 0 && \Carbon\CarbonImmutable::parse((string) $e['payment_checked_at'], 'UTC')->addHours($maxAge)->isPast()) {
+            return null;
+        }
+        return [
+            'status' => $status,
+            'amount' => round((float) $e['payment_amount'], 2),
+            'paid' => round((float) $e['payment_paid'], 2),
+            'remaining' => round((float) $e['payment_remaining'], 2),
+            'scope' => 'whole_invoice',
+            'source' => 'erp',
+            'checked_at' => (new OrderDeliveryRepo())->iso($e['payment_checked_at'] ?? null),
+        ];
+    }
+
+    /**
+     * Payment of several ERP sales (fmcg_erp_sales ids) in one query.
+     *
+     * @param list<int> $ids
+     * @return array<int, ?array>
+     */
+    public function paymentsFor(array $ids): array
+    {
+        if (!$ids) {
+            return [];
+        }
+        $marks = implode(',', array_fill(0, count($ids), '?'));
+        $out = [];
+        foreach ($this->select("SELECT id, payment_status, payment_amount, payment_paid, payment_remaining, payment_checked_at FROM fmcg_erp_sales WHERE id IN ({$marks})", $ids) as $r) {
+            $out[(int) $r['id']] = self::payment($r);
+        }
+        return $out;
+    }
+
     /** The full sale for the details screen. */
     public function detail(int $id): ?array
     {
@@ -92,12 +139,14 @@ class ErpSaleRepo extends BaseRepo
             'placed_at' => $orders->iso($e['erp_created_at'] ?? null),
             'order_date' => $orderDate,
             'delivery_date' => ($d['delivery_date'] ?? null) ?: null,
-            'effective_date' => (($d['delivery_date'] ?? null) ?: null) ?? $orderDate,
+            'effective_date' => $orderDate, // the list's day: the invoice date, never the delivery date
             'today' => $orders->businessToday(),
             // The ERP invoice's own net total for the WHOLE invoice (every line, every company).
             // There is no England-only amount: line prices are not copied from the ERP.
             'total' => round((float) $e['net_total'], 2),
             'total_scope' => 'whole_invoice',
+            // This invoice's own payment status from the ERP (null = unknown). Older app builds ignore it.
+            'payment' => self::payment($e),
             'note' => $e['remarks'] ?: null,
             'customer' => [
                 'name' => (string) ($e['customer_name'] ?? ''),
@@ -138,11 +187,12 @@ class ErpSaleRepo extends BaseRepo
                 'size' => (int) $d[$col['size']],
                 'width' => (int) $d[$col['width']],
                 'height' => (int) $d[$col['height']],
+                'sha256' => (string) ($d[$col['sha256']] ?? ''),
                 'uploaded_at' => (new OrderDeliveryRepo())->iso($d[$col['uploaded_at']] ?? null),
             ];
         }
         $count = (int) $sides['front']['uploaded'] + (int) $sides['back']['uploaded'];
-        return $sides + ['uploaded_count' => $count, 'complete' => $count === 2];
+        return $sides + ['uploaded_count' => $count, 'complete' => $sides['front']['uploaded']]; // back optional
     }
 
     public function upsert(int $id, array $values): void

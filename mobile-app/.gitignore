@@ -11,3 +11,5 @@ android/keystore.properties
 *.jks
 *.keystore
 *.apk
+# Firebase app config for the England project: kept out of git (not a server secret, but project-specific).
+android/app/google-services.json

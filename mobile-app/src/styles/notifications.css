@@ -1,0 +1,48 @@
+/* ============================================================
+   Notifications: header bell + inbox screen. Shared tokens only,
+   so light and dark themes both work.
+   ============================================================ */
+
+/* ---- bell in the gold header ---- */
+.bell-btn { position: relative; }
+.bell-btn__badge { position: absolute; top: -3px; inset-inline-end: -3px; min-width: 19px; height: 19px; padding: 0 5px;
+  display: grid; place-items: center; border-radius: var(--r-pill); background: #d93a2b; color: #fff;
+  font-size: 11px; font-weight: 800; line-height: 1; border: 2px solid var(--c-primary-strong, #7a5320); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); }
+
+/* ---- inbox ---- */
+.nf { gap: 10px; padding-bottom: 28px; }
+.nf > .notice { margin: 0 var(--gutter); }
+.nf-bar { display: flex; justify-content: flex-end; margin: 0 var(--gutter); }
+.nf-list { display: flex; flex-direction: column; gap: 8px; margin: 0 var(--gutter); }
+
+.nf-item { width: 100%; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: 12px;
+  padding: 12px 14px; border-radius: 14px; text-align: start; background: var(--c-surface);
+  border: 1px solid var(--c-card-line); box-shadow: var(--shadow-card, 0 1px 2px rgba(0, 0, 0, 0.04)); transition: transform 0.1s ease; }
+.nf-item:active { transform: scale(0.99); }
+.nf-item.is-unread { background: var(--c-primary-soft); border-color: var(--c-primary-line, var(--c-card-line)); }
+
+.nf-ic { flex: none; width: 38px; height: 38px; display: grid; place-items: center; border-radius: 11px;
+  color: var(--c-primary-strong); background: var(--c-surface-2); }
+.is-unread .nf-ic { background: var(--c-surface); }
+.nf-ic--order_created { color: var(--c-success); }
+.nf-ic--order_status { color: var(--c-shipped); }
+.nf-ic--erp_sale_created { color: var(--c-primary-strong); }
+
+.nf-main { min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.nf-top { display: flex; align-items: center; gap: 8px; }
+.nf-title { flex: 1; min-width: 0; font-size: 15px; font-weight: 700; color: var(--c-ink); line-height: 1.8; overflow-wrap: anywhere; }
+.is-unread .nf-title { font-weight: 800; }
+.nf-dot { flex: none; width: 9px; height: 9px; border-radius: 50%; background: #d93a2b; }
+.nf-body { font-size: 13.5px; color: var(--c-ink-2); line-height: 1.85; overflow-wrap: anywhere; }
+.nf-at { margin-top: 2px; display: inline-flex; align-items: center; gap: 4px; font-size: 12px; color: var(--c-ink-3); }
+.nf-go { align-self: center; color: var(--c-ink-3); }
+
+/* loading rows */
+.nf-item--sk { pointer-events: none; }
+.nf-sk-ic { width: 38px; height: 38px; border-radius: 11px; }
+.nf-sk-lines { display: flex; flex-direction: column; gap: 8px; padding-top: 4px; }
+
+@media (max-width: 360px) {
+  .nf-item { padding: 11px 12px; gap: 10px; }
+  .nf-title { font-size: 14px; }
+}

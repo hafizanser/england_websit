@@ -13,7 +13,7 @@ describe('format', () => {
     expect(dayLabelLong('2026-11-04')).toBe('بدھ، 4 نومبر');
     expect(dayLabel('bad')).toBe('—');
     expect(relativeDay('2026-11-04', '2026-11-04')).toBe('آج');
-    expect(relativeDay('2026-11-05', '2026-11-04')).toBe('کل');
+    expect(relativeDay('2026-11-05', '2026-11-04')).toBe('آنے والا کل'); // never the bare "کل" (it also means yesterday)
     expect(relativeDay('2026-11-03', '2026-11-04')).toBe('گزشتہ کل');
     expect(relativeDay('2026-10-01', '2026-11-04')).toBe('1 اکتوبر 2026');
     expect(dateTime('2026-11-04T05:42:00Z')).toBe('4 نومبر 2026، 10:42 صبح');
@@ -26,8 +26,10 @@ describe('format', () => {
     const latin = /[A-Za-z]/;
     Object.values(STATUS_LABEL).forEach((l) => expect(latin.test(l)).toBe(false));
     TABS.forEach((t) => expect(latin.test(t.label)).toBe(false));
-    expect(TABS.map((t) => t.label)).toEqual(['آج کے آرڈر', 'کل کے آرڈر', 'پچھلے آرڈرز', 'تمام آرڈر']);
-    expect(TABS.map((t) => t.key)).toEqual(['today', 'tomorrow', 'previous', 'all']);
+    // 19 Nov 2026: Yesterday has its own tab; no tab is labelled with the ambiguous bare "کل".
+    expect(TABS.map((t) => t.label)).toEqual(['آج', 'گزشتہ کل', 'پچھلے', 'تمام']);
+    expect(TABS.map((t) => t.key)).toEqual(['today', 'yesterday', 'previous', 'all']);
+    TABS.forEach((t) => { expect(t.label.trim()).not.toBe('کل'); expect(t.title).not.toMatch(/^کل /); });
     expect(unitUr('Carton')).toBe('کارٹن');
     expect(unitUr('packet')).toBe('پیکٹ');
     expect(unitUr('')).toBe('عدد');
@@ -189,10 +191,10 @@ describe('native Builty upload (CapacitorHttp)', () => {
 });
 
 describe('builty helpers', () => {
-  it('derives none / partial / complete', () => {
-    expect(builtyState(undefined)).toEqual({ kind: 'none', missing: ['front', 'back'] });
-    expect(builtyState({ front: { uploaded: true }, back: { uploaded: false } })).toEqual({ kind: 'partial', missing: ['back'] });
-    expect(builtyState({ front: { uploaded: false }, back: { uploaded: true } })).toEqual({ kind: 'partial', missing: ['front'] });
+  it('derives none / partial / complete (Front required, Back optional — 18 Nov 2026)', () => {
+    expect(builtyState(undefined)).toEqual({ kind: 'none', missing: ['front'], optional: ['back'] });
+    expect(builtyState({ front: { uploaded: true }, back: { uploaded: false } })).toEqual({ kind: 'complete', missing: [], optional: ['back'] });
+    expect(builtyState({ front: { uploaded: false }, back: { uploaded: true } })).toEqual({ kind: 'partial', missing: ['front'], optional: [] });
     expect(builtyState({ front: { uploaded: true }, back: { uploaded: true } }).kind).toBe('complete');
   });
 
@@ -220,18 +222,33 @@ describe('website orders vs ERP sales wording and paths', () => {
 });
 
 describe('date category (mirrors the server tabs)', () => {
-  it('today / tomorrow / previous / upcoming against the server business day', async () => {
+  it('today / yesterday / tomorrow / previous / upcoming against the server business day', async () => {
     const { dateTab, DATE_TAB_LABEL } = await import('../lib/format.js');
     expect(dateTab('2026-11-10', '2026-11-10')).toBe('today');
     expect(dateTab('2026-11-11', '2026-11-10')).toBe('tomorrow');
-    expect(dateTab('2026-11-09', '2026-11-10')).toBe('previous');
-    expect(dateTab('2026-10-31', '2026-11-01')).toBe('previous');
+    expect(dateTab('2026-11-09', '2026-11-10')).toBe('yesterday');
+    expect(dateTab('2026-10-31', '2026-11-01')).toBe('yesterday'); // across a month boundary
+    expect(dateTab('2026-12-31', '2027-01-01')).toBe('yesterday'); // across a year boundary
+    expect(dateTab('2026-11-08', '2026-11-10')).toBe('previous');
     expect(dateTab('2026-12-01', '2026-11-30')).toBe('tomorrow');
     expect(dateTab('2026-11-13', '2026-11-10')).toBe('upcoming');
     expect(dateTab(null, '2026-11-10')).toBeNull();
     expect(dateTab('2026-11-10', undefined)).toBeNull();
     expect(DATE_TAB_LABEL.today).toBe('آج کا آرڈر');
-    expect(DATE_TAB_LABEL.tomorrow).toBe('کل کا آرڈر');
+    expect(DATE_TAB_LABEL.tomorrow).toBe('آنے والے کل کا آرڈر');
+    expect(DATE_TAB_LABEL.yesterday).toBe('گزشتہ کل کا آرڈر');
     expect(DATE_TAB_LABEL.previous).toBe('پرانا آرڈر');
+  });
+});
+
+describe('addDaysYmd (Tomorrow header) — month, year and leap-day boundaries', async () => {
+  const { addDaysYmd } = await import('../lib/format.js');
+  it('adds calendar days with no time-zone drift', () => {
+    expect(addDaysYmd('2026-11-18', 1)).toBe('2026-11-19');
+    expect(addDaysYmd('2026-11-30', 1)).toBe('2026-12-01');
+    expect(addDaysYmd('2026-12-31', 1)).toBe('2027-01-01');
+    expect(addDaysYmd('2028-02-28', 1)).toBe('2028-02-29');
+    expect(addDaysYmd('2028-03-01', -1)).toBe('2028-02-29');
+    expect(addDaysYmd('bad', 1)).toBeNull();
   });
 });

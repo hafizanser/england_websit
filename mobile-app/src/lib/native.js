@@ -1,13 +1,16 @@
 /*
  * Phone features with a browser fallback, so the same screens work in `npm run dev`:
- *   pickPhoto('camera' | 'gallery')   Capacitor Camera on Android, <input type=file> on the web
+ *   pickPhoto('camera' | 'gallery')   camera: the native SlipCamera plugin in the app (survives a restart),
+ *                                     the WebView's capture input in the browser / older APKs;
+ *                                     gallery: Capacitor Camera on Android, <input type=file> on the web
  *   shareOrSave(blob, name)           Android share sheet (WhatsApp, Drive, Files, Gallery…), browser download
  */
 import { isNative } from './secureStore.js';
+import { SlipCamera, forgetCapture, hasSlipCamera, photoFile, rememberCapture } from './capture.js';
 
 export class PickCancelled extends Error {}
 
-function webPick(source) {
+function webPick(source, { native = false } = {}) {
   return new Promise((resolve, reject) => {
     const input = document.createElement('input');
     input.type = 'file';
@@ -15,23 +18,71 @@ function webPick(source) {
     if (source === 'camera') input.setAttribute('capture', 'environment');
     input.style.display = 'none';
     let settled = false;
+    const done = (fn) => { if (settled) return; settled = true; input.remove(); fn(); };
     input.onchange = () => {
-      settled = true;
       const f = input.files?.[0];
-      input.remove();
-      if (f) resolve(f); else reject(new PickCancelled());
+      done(() => (f ? resolve(f) : reject(new PickCancelled())));
     };
-    // No reliable "cancel" event on the web: treat focus coming back with no file as a cancel.
-    window.addEventListener('focus', () => setTimeout(() => {
-      if (!settled) { input.remove(); reject(new PickCancelled()); }
-    }, 800), { once: true });
+    // Chrome / Android WebView 113+ fire "cancel" when the picker or camera is closed without a photo.
+    input.addEventListener('cancel', () => done(() => reject(new PickCancelled())));
+    // Older engines have no "cancel": focus coming back with no file is a cancel. Inside the app the camera
+    // hands its photo back a moment after focus returns, so the app waits longer, and never gives up while
+    // the app is hidden (the camera is still open, e.g. after the permission dialog closed).
+    const onFocus = () => setTimeout(() => {
+      if (settled) return;
+      if (native && document.visibilityState === 'hidden') { window.addEventListener('focus', onFocus, { once: true }); return; }
+      if (!input.files?.length) done(() => reject(new PickCancelled()));
+    }, native ? 4000 : 800);
+    window.addEventListener('focus', onFocus, { once: true });
     document.body.appendChild(input);
     input.click();
   });
 }
 
-export async function pickPhoto(source) {
+const OOM = /out of memory|unable to process/i;
+
+/**
+ * Camera through the native SlipCamera plugin (19 Nov 2026): the photo file survives Android closing the app while
+ * the camera is open, and `ctx` (route, record, side) is remembered first so the app can come back to it.
+ */
+async function slipCamera(ctx) {
+  if (ctx) rememberCapture(ctx);
+  let photo;
+  try {
+    photo = await SlipCamera.capture();
+  } catch (e) {
+    const code = String(e?.code || '');
+    const msg = String(e?.message || e || '');
+    if (code === 'CANCELLED' || /cancel/i.test(msg)) { await forgetCapture(); throw new PickCancelled(); }
+    await forgetCapture();
+    if (code === 'PERMISSION_DENIED') throw new Error('کیمرے کی اجازت بند ہے۔ فون کی سیٹنگز › ایپس › England Orders › اجازتیں میں جا کر کیمرا آن کریں۔');
+    if (code === 'NO_CAMERA') throw new Error('اس فون پر کیمرا ایپ نہیں ملی۔ گیلری سے تصویر منتخب کریں۔');
+    throw new Error('کیمرا نہیں کھل سکا۔ دوبارہ کوشش کریں یا گیلری سے تصویر منتخب کریں۔');
+  }
+  try {
+    return await photoFile(photo, 'builty-camera.jpg');
+  } catch {
+    await forgetCapture();
+    throw new Error('کیمرے کی تصویر نہیں مل سکی۔ دوبارہ تصویر کھینچیں۔');
+  }
+}
+
+/**
+ * pickPhoto('camera' | 'gallery', ctx?) → File. `ctx` = where the photo belongs ({ route, id, origin, code, side }),
+ * used to come back to it if Android restarts the app during capture.
+ */
+export async function pickPhoto(source, ctx = null) {
   if (!isNative()) return webPick(source);
+  if (source === 'camera' && hasSlipCamera()) return slipCamera(ctx);
+  // Camera (18 Nov 2026): the Capacitor Camera plugin decodes the full-resolution camera photo into one
+  // Android Bitmap and, for a portrait shot (EXIF rotate 90), makes a second rotated full-size copy before
+  // resizing (CameraPlugin.processCameraImage → ImageUtils.correctOrientation; 48–108 MP sensors ≈ 200–430 MB
+  // per copy). On many phones that fails ("Out of memory" / "Unable to process image") — the camera-photo
+  // upload errors. The WebView's capture input hands the photo file over as it is; the app then decodes it
+  // already scaled down (prepareSlip), so no full-size copy is ever made. Camera permission is asked by
+  // Capacitor's file chooser (CAMERA is declared in the manifest).
+  // Older APK without the native plugin: the WebView's capture input (loses the photo if Android closes the app).
+  if (source === 'camera') return webPick('camera', { native: true });
   const { Camera, CameraResultType, CameraSource } = await import('@capacitor/camera');
   try {
     const perm = await Camera.checkPermissions();
@@ -61,7 +112,10 @@ export async function pickPhoto(source) {
   } catch (e) {
     const msg = String(e?.message || e || '');
     if (/cancel/i.test(msg) || /no image picked/i.test(msg)) throw new PickCancelled();
-    throw new Error('کیمرا یا گیلری نہیں کھل سکی۔ دوبارہ کوشش کریں۔');
+    // A very large gallery photo can exhaust the plugin's memory the same way: hand it over through the
+    // WebView picker instead, which does not decode it in Java.
+    if (OOM.test(msg)) return webPick('gallery', { native: true });
+    throw new Error('گیلری نہیں کھل سکی۔ دوبارہ کوشش کریں۔');
   }
   const res = await fetch(photo.webPath);
   const blob = await res.blob();

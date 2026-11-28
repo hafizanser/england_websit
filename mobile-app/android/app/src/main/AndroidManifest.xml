@@ -34,11 +34,25 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths"></meta-data>
         </provider>
+
+        <!-- Push (FCM): tray notifications sent while the app is in the background or closed
+             use this channel, small icon and colour unless the message names others. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="orders" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_icon"
+            android:resource="@drawable/ic_stat_notify" />
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_color"
+            android:resource="@color/notification_accent" />
     </application>
 
     <!-- Permissions -->
 
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Android 13+: order notifications (asked after sign-in; the app works without it). -->
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Pandi slip photos: camera, and gallery on Android 12 and lower (13+ uses the system photo picker / READ_MEDIA_IMAGES). -->
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />

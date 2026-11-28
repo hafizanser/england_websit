@@ -25,6 +25,8 @@ export default defineConfig(({ mode }) => {
     // Vite forwards it to the local England backend (no CORS changes needed).
     server: { host: true, port: 5180, proxy: { '/app': { target: env.VITE_DEV_PROXY || 'http://127.0.0.1:8010', changeOrigin: true } } },
     preview: { host: true, port: 5181, proxy: { '/app': { target: env.VITE_DEV_PROXY || 'http://127.0.0.1:8010', changeOrigin: true } } },
-    test: { environment: 'jsdom', globals: true },
+    // Per-test limit: the Windows build PC runs this suite 10-20x slower than CI; 5s (the default)
+    // made the heaviest list tests time out there and their unfinished work broke the next tests.
+    test: { environment: 'jsdom', globals: true, testTimeout: 30000, hookTimeout: 30000 },
   };
 });

@@ -1586,6 +1586,118 @@
       ]
     },
     {
+      "name": "ERP invoice link",
+      "description": "Link an England order to the ERP invoice it was billed as; then its Builty photos are sent to that ERP sale. Never automatic.",
+      "item": [
+        {
+          "name": "Link status + invoices to pick",
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/app/orders/{{order_id}}/erp-link?q=29",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "app",
+                "orders",
+                "{{order_id}}",
+                "erp-link"
+              ],
+              "query": [
+                {
+                  "key": "q",
+                  "value": "29"
+                }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Link order to ERP invoice",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/app/orders/{{order_id}}/erp-link",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "app",
+                "orders",
+                "{{order_id}}",
+                "erp-link"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_code\": \"{{order_code}}\",\n  \"erp_sale\": \"{{erp_sale_id}}\",\n  \"invoice_no\": \"29\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Unlink",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              {
+                "key": "Accept",
+                "value": "application/json"
+              },
+              {
+                "key": "Authorization",
+                "value": "Bearer {{token}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{base_url}}/app/orders/{{order_id}}/erp-link",
+              "host": [
+                "{{base_url}}"
+              ],
+              "path": [
+                "app",
+                "orders",
+                "{{order_id}}",
+                "erp-link"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"order_code\": \"{{order_code}}\"\n}"
+            }
+          }
+        }
+      ]
+    },
+    {
       "name": "Sign out",
       "item": [
         {

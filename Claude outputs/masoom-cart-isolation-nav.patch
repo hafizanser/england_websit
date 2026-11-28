@@ -1,0 +1,1361 @@
+diff -ruN '--exclude=node_modules' '--exclude=assets' '--exclude=test-fixtures' '--exclude=dist' pristine/src/App.jsx pcview/src/App.jsx
+--- pristine/src/App.jsx	2026-11-12 23:57:02.476691550 +0500
++++ pcview/src/App.jsx	2026-11-13 11:43:37.621176461 +0500
+@@ -61,7 +61,8 @@
+                 <Route path="offer/:offerId" element={gated('offerdetail', <OfferDetail />)} />
+                 <Route path="my-list" element={gated('mylist', <MyList />)} />
+                 <Route path="reorder" element={gated('reorder', <Reorder />)} />
+-                <Route path="cart" element={gated('cart', <Cart />)} />
++                {/* Open to guests: a guest has a cart of their own (CART POLICY, state/store.jsx). Checkout stays gated. */}
++                <Route path="cart" element={<Cart />} />
+                 <Route path="checkout" element={gated('checkout', <Checkout />)} />
+                 <Route path="order-placed/:orderId" element={gated('confirmation', <OrderPlaced />)} />
+                 <Route path="orders" element={gated('orders', <Orders />)} />
+diff -ruN '--exclude=node_modules' '--exclude=assets' '--exclude=test-fixtures' '--exclude=dist' pristine/src/components/nav/BottomNav.jsx pcview/src/components/nav/BottomNav.jsx
+--- pristine/src/components/nav/BottomNav.jsx	1970-01-01 05:00:00.000000000 +0500
++++ pcview/src/components/nav/BottomNav.jsx	2026-11-13 11:43:37.625288478 +0500
+@@ -0,0 +1,64 @@
++import { useLayoutEffect, useRef } from 'react';
++import { cx } from '../../lib/format';
++import Icon from '../Icon';
++
++/*
++ * The bottom navigation, as a reusable piece of the design system.
++ *
++ * Every item is the same two-row grid: a fixed icon row (--nav-icon-box) and a
++ * label row sized for Nastaliq (--nav-label-lh). Because the icon row is fixed,
++ * every icon sits on the same line whatever its label inks to, and the label
++ * row is tall enough that descenders stay inside the item's pill. Sizes, colours
++ * and spacing are the --nav-* tokens in styles/tokens.css; nothing here is a
++ * one-off number.
++ *
++ * The bar has a minimum height, not a fixed one, so a large system font grows it
++ * instead of cutting the labels. It publishes its real height as --nav-measured
++ * on the frame it sits in, and screens keep that much room free at the bottom
++ * (--tab-h, styles/shell.css), so content is never hidden behind a taller bar.
++ *
++ * items: [{ key, label, icon, badge? }] · activeKey · onSelect(key)
++ */
++export default function BottomNav({ items, activeKey, onSelect, label }) {
++  const ref = useRef(null);
++
++  useLayoutEffect(() => {
++    const el = ref.current;
++    const frame = el?.parentElement;
++    if (!el || !frame) return undefined;
++    const publish = () => frame.style.setProperty('--nav-measured', `${Math.ceil(el.getBoundingClientRect().height)}px`);
++    publish();
++    if (typeof ResizeObserver === 'undefined') return undefined;
++    const ro = new ResizeObserver(publish);
++    ro.observe(el);
++    return () => {
++      ro.disconnect();
++      frame.style.removeProperty('--nav-measured');
++    };
++  }, []);
++
++  return (
++    <nav ref={ref} className="bnav tabbar" role="tablist" aria-label={label}>
++      {items.map((item) => {
++        const active = item.key === activeKey;
++        return (
++          <button
++            key={item.key}
++            type="button"
++            role="tab"
++            aria-selected={active}
++            aria-label={item.label}
++            className={cx('bnav__item tabbar__tab', active && 'is-active')}
++            onClick={() => onSelect(item.key)}
++          >
++            <span className="bnav__icon tabbar__icon">
++              <Icon name={item.icon} size={24} strokeWidth={active ? 2.3 : 2} />
++              {item.badge && <span className="bnav__badge tabbar__dot" aria-hidden="true" />}
++            </span>
++            <span className="bnav__label">{item.label}</span>
++          </button>
++        );
++      })}
++    </nav>
++  );
++}
+diff -ruN '--exclude=node_modules' '--exclude=assets' '--exclude=test-fixtures' '--exclude=dist' pristine/src/components/nav/BottomNav.test.jsx pcview/src/components/nav/BottomNav.test.jsx
+--- pristine/src/components/nav/BottomNav.test.jsx	1970-01-01 05:00:00.000000000 +0500
++++ pcview/src/components/nav/BottomNav.test.jsx	2026-11-13 11:43:37.628813911 +0500
+@@ -0,0 +1,53 @@
++/*
++ * The bottom navigation's structure — what keeps icons and labels aligned
++ * (BottomNav.jsx and the .tabbar rules in styles/shell.css). The pixels are
++ * checked by screenshot; these pin the markup and the tokens the CSS relies on.
++ */
++import { readFileSync } from 'node:fs';
++import { renderToStaticMarkup } from 'react-dom/server';
++import { describe, expect, it } from 'vitest';
++
++import BottomNav from './BottomNav';
++
++const items = [
++  { key: 'a', label: 'تلاش کریں', icon: 'search' },
++  { key: 'b', label: 'آفرز', icon: 'bolt', badge: true },
++  { key: 'c', label: 'فیورٹ لسٹ', icon: 'heart' },
++];
++const html = renderToStaticMarkup(<BottomNav label="مین مینیو" items={items} activeKey="a" onSelect={() => {}} />);
++const css = readFileSync(new URL('../../styles/shell.css', import.meta.url), 'utf8');
++const tokens = readFileSync(new URL('../../styles/tokens.css', import.meta.url), 'utf8');
++const rule = (sel) => css.slice(css.indexOf(`${sel} {`), css.indexOf('}', css.indexOf(`${sel} {`)));
++
++describe('BottomNav', () => {
++  it('draws every item as icon then label, with the full label text and an accessible name', () => {
++    const tabs = html.split('role="tab"').slice(1);
++    expect(tabs).toHaveLength(3);
++    tabs.forEach((t, i) => {
++      expect(t.indexOf('bnav__icon')).toBeLessThan(t.indexOf('bnav__label'));
++      expect(t).toContain(`>${items[i].label}</span>`);
++    });
++    expect(html).toContain('aria-label="فیورٹ لسٹ"');
++  });
++
++  it('selects exactly the active item, and only badges the item that asks for one', () => {
++    expect(html.split('aria-selected="true"')).toHaveLength(2);
++    expect(html.split('bnav__badge')).toHaveLength(2);
++  });
++
++  it('uses one icon size for every item (no per-icon sizes)', () => {
++    const sizes = [...html.matchAll(/<svg[^>]*?\swidth="(\d+)"/g)].map((m) => m[1]);
++    expect(new Set(sizes)).toEqual(new Set(['24']));
++  });
++
++  it('keeps the CSS rules that stop labels clipping and icons drifting', () => {
++    expect(rule('.tabbar')).toContain('min-height: var(--tabbar-h)'); // grows with a large font
++    expect(rule('.tabbar')).not.toMatch(/\n\s*height:/);
++    expect(rule('.tabbar__tab')).toContain('grid-template-rows: var(--nav-icon-box) auto');
++    expect(rule('.tabbar__tab')).toContain('align-content: start');
++    expect(rule('.tabbar__tab')).toContain('min-width: min-content'); // labels wrap between words, never mid-word
++    expect(rule('.bnav__label')).not.toContain('text-overflow');
++    expect(css).toMatch(/\.has-tabs \{\s*--tab-h: calc\(var\(--nav-measured/);
++    for (const t of ['--nav-icon:', '--nav-icon-box:', '--nav-label-fs:', '--nav-fg-active:', '--nav-bg-active:']) expect(tokens).toContain(t);
++  });
++});
+diff -ruN '--exclude=node_modules' '--exclude=assets' '--exclude=test-fixtures' '--exclude=dist' pristine/src/components/sheets/FormSheets.jsx pcview/src/components/sheets/FormSheets.jsx
+--- pristine/src/components/sheets/FormSheets.jsx	2026-11-12 23:57:02.476292275 +0500
++++ pcview/src/components/sheets/FormSheets.jsx	2026-11-13 11:43:37.632686251 +0500
+@@ -85,7 +85,9 @@
+ }
+ 
+ export function CancelOrderSheet({ order }) {
+-  const { dispatch } = useStore();
++  const { state, dispatch } = useStore();
++  // The session this cancel was started in; its reply is dropped once that session ends.
++  const token = state.auth?.token ?? null;
+   const ui = useUI();
+   const [reason, setReason] = useState('');
+   const date = orderDeliveryDate(order.createdAt, order.deliveryDate);
+@@ -99,11 +101,11 @@
+       setBusy(true);
+       try {
+         const res = await cancelOrder(order.id, reason.trim());
+-        if (res.order) dispatch({ type: 'order/sync', updates: [res.order] });
++        if (res.order) dispatch({ type: 'order/sync', updates: [res.order], token });
+       } catch (err) {
+         setBusy(false);
+         if (err instanceof ErpError && err.status === 409) {
+-          if (err.data?.order) dispatch({ type: 'order/sync', updates: [err.data.order] });
++          if (err.data?.order) dispatch({ type: 'order/sync', updates: [err.data.order], token });
+           ui.closeSheet();
+           return ui.toast('آرڈر کی تیاری شروع ہو چکی ہے — اب کینسل نہیں ہو سکتا');
+         }
+diff -ruN '--exclude=node_modules' '--exclude=assets' '--exclude=test-fixtures' '--exclude=dist' pristine/src/components/shell/AppShell.jsx pcview/src/components/shell/AppShell.jsx
+--- pristine/src/components/shell/AppShell.jsx	2026-11-12 23:57:02.476028488 +0500
++++ pcview/src/components/shell/AppShell.jsx	2026-11-13 11:43:37.636633225 +0500
+@@ -8,7 +8,7 @@
+ import { forgetAccountShelves, reloadContent } from '../../lib/content';
+ import { cx, money } from '../../lib/format';
+ import { CART_PILL_SCREENS, TAB_PATHS, screenOf } from '../../routes';
+-import { isGuest, useStore } from '../../state/store';
++import { useStore } from '../../state/store';
+ import CtaPill from '../CtaPill';
+ import DeviceFrame from './DeviceFrame';
+ import ErrorBoundary from './ErrorBoundary';
+@@ -35,8 +35,9 @@
+   const signedIn = !!state.user;
+   const count = cartCount(state.cart);
+   const showTabs = signedIn && TAB_PATHS.includes(pathname);
+-  // guests cannot use the cart, so they never see the pill (even if a previous account left items behind)
+-  const showPill = signedIn && !isGuest(state) && count > 0 && CART_PILL_SCREENS.has(screenOf(pathname));
++  // Guests have a cart of their own, so they see the pill too. `state.cart` is only
++  // ever the active owner's cart (CART POLICY, state/store.jsx), never a previous account's.
++  const showPill = signedIn && count > 0 && CART_PILL_SCREENS.has(screenOf(pathname));
+ 
+   return (
+     <DeviceFrame className={cx(ready && 'is-ready', showTabs && 'has-tabs', showPill && 'has-pill')}>
+diff -ruN '--exclude=node_modules' '--exclude=assets' '--exclude=test-fixtures' '--exclude=dist' pristine/src/components/shell/TabBar.jsx pcview/src/components/shell/TabBar.jsx
+--- pristine/src/components/shell/TabBar.jsx	2026-11-12 23:57:02.476095690 +0500
++++ pcview/src/components/shell/TabBar.jsx	2026-11-13 11:43:37.642801732 +0500
+@@ -1,9 +1,8 @@
+ import { useLocation } from 'react-router-dom';
+ import { useOffers } from '../../hooks/useAppContent';
+ import { useNav } from '../../hooks/useNav';
+-import { cx } from '../../lib/format';
+ import { useStore } from '../../state/store';
+-import Icon from '../Icon';
++import BottomNav from '../nav/BottomNav';
+ 
+ /*
+  * Left → right, as the approved screenshot draws them (12 Nov 2026): five tabs on
+@@ -27,26 +26,11 @@
+   const showDot = !state.offersSeen && offers.length > 0; // useOffers() is already live-only
+ 
+   return (
+-    <nav className="tabbar" role="tablist" aria-label="مین مینیو">
+-      {TABS.map((tab) => {
+-        const active = pathname === tab.to;
+-        return (
+-          <button
+-            key={tab.to}
+-            type="button"
+-            role="tab"
+-            aria-selected={active}
+-            className={cx('tabbar__tab', active && 'is-active')}
+-            onClick={() => nav.go(tab.to, { tab: true })}
+-          >
+-            <span className="tabbar__icon">
+-              <Icon name={tab.icon} size={28} strokeWidth={active ? 2.4 : 2.2} />
+-              {tab.dot && showDot && <span className="tabbar__dot" aria-hidden="true" />}
+-            </span>
+-            <span>{tab.label}</span>
+-          </button>
+-        );
+-      })}
+-    </nav>
++    <BottomNav
++      label="مین مینیو"
++      items={TABS.map((tab) => ({ key: tab.to, label: tab.label, icon: tab.icon, badge: tab.dot && showDot }))}
++      activeKey={TABS.some((t) => t.to === pathname) ? pathname : null}
++      onSelect={(to) => nav.go(to, { tab: true })}
++    />
+   );
+ }
+diff -ruN '--exclude=node_modules' '--exclude=assets' '--exclude=test-fixtures' '--exclude=dist' pristine/src/data/gates.js pcview/src/data/gates.js
+--- pristine/src/data/gates.js	2026-11-12 23:57:02.476866989 +0500
++++ pcview/src/data/gates.js	2026-11-13 11:43:37.646430073 +0500
+@@ -54,7 +54,17 @@
+   ...BASE,
+   orderdetail: { ...BASE.orders, lead: 'back' },
+   offerdetail: { ...BASE.offers, lead: 'back' },
+-  checkout: { ...BASE.cart, lead: 'back' },
++  /*
++   * A guest reaches this from their own cart. Their cart is not moved into the
++   * account they create (CART POLICY, state/store.jsx) — it stays here as the
++   * guest cart — so the copy says so rather than promising it will follow them.
++   */
++  checkout: {
++    ...BASE.cart,
++    heading: 'آرڈر لگانے کے لیے اکاؤنٹ بنائیں',
++    text: 'تھوک ریٹ پر آرڈر لگانے کے لیے اکاؤنٹ ضروری ہے۔ مہمان ٹوکری اسی فون پر مہمان کے لیے محفوظ رہتی ہے، اکاؤنٹ میں منتقل نہیں ہوتی۔',
++    lead: 'back',
++  },
+   confirmation: { ...BASE.cart, lead: 'back' },
+ };
+ 
+diff -ruN '--exclude=node_modules' '--exclude=assets' '--exclude=test-fixtures' '--exclude=dist' pristine/src/hooks/useFavouritesSync.js pcview/src/hooks/useFavouritesSync.js
+--- pristine/src/hooks/useFavouritesSync.js	2026-11-12 23:57:02.476962558 +0500
++++ pcview/src/hooks/useFavouritesSync.js	2026-11-13 11:43:37.650030765 +0500
+@@ -50,10 +50,10 @@
+           const saved = await saveFavourites(token, merged);
+           if (!alive) return;
+           synced.current = JSON.stringify(saved.ids);
+-          dispatch({ type: 'fav/replace', ids: saved.ids });
++          dispatch({ type: 'fav/replace', ids: saved.ids, token });
+         } else {
+           synced.current = JSON.stringify(ids);
+-          dispatch({ type: 'fav/replace', ids });
++          dispatch({ type: 'fav/replace', ids, token });
+         }
+       } catch {
+         /* offline or signed out meanwhile — the local list stands until the next sign-in */
+diff -ruN '--exclude=node_modules' '--exclude=assets' '--exclude=test-fixtures' '--exclude=dist' pristine/src/hooks/useOrderSync.js pcview/src/hooks/useOrderSync.js
+--- pristine/src/hooks/useOrderSync.js	2026-11-12 23:57:02.477082329 +0500
++++ pcview/src/hooks/useOrderSync.js	2026-11-13 11:43:37.653491857 +0500
+@@ -12,6 +12,7 @@
+  */
+ export function useOrderSync() {
+   const { state, dispatch } = useStore();
++  const token = state.auth?.token ?? null;
+   const refs = state.orders
+     .filter((o) => o.synced)
+     .sort((a, b) => b.createdAt - a.createdAt)
+@@ -27,7 +28,7 @@
+       // catches up the moment it is brought back.
+       if (document.visibilityState !== 'visible') return;
+       fetchStatuses(refs.split(','))
+-        .then((updates) => alive && updates.length && dispatch({ type: 'order/sync', updates }))
++        .then((updates) => alive && updates.length && dispatch({ type: 'order/sync', updates, token }))
+         .catch(() => {});
+     };
+     run();
+@@ -39,7 +40,7 @@
+       clearInterval(timer);
+       document.removeEventListener('visibilitychange', onVisible);
+     };
+-  }, [refs, dispatch]);
++  }, [refs, token, dispatch]);
+ }
+ 
+ /**
+@@ -86,7 +87,7 @@
+       if (!token || !erpConfigured()) return;
+       try {
+         const { orders, meta } = await fetchOrders(token, { page: which });
+-        if (orders.length) dispatch({ type: 'orders/adopt', orders });
++        if (orders.length) dispatch({ type: 'orders/adopt', orders, token });
+         if (which > page.current) page.current = which;
+         setPages(Math.max(1, Number(meta?.pages) || 1));
+         setError(null);
+diff -ruN '--exclude=node_modules' '--exclude=assets' '--exclude=test-fixtures' '--exclude=dist' pristine/src/hooks/useShop.cart-session.test.jsx pcview/src/hooks/useShop.cart-session.test.jsx
+--- pristine/src/hooks/useShop.cart-session.test.jsx	1970-01-01 05:00:00.000000000 +0500
++++ pcview/src/hooks/useShop.cart-session.test.jsx	2026-11-13 11:43:37.656956944 +0500
+@@ -0,0 +1,123 @@
++/*
++ * The screen-side half of the cart isolation (see state/store.cart-session.test.js
++ * for the reducer half): the actions the product card, product page and cart
++ * steppers call, run against the real reducer behind a stub store.
++ *
++ *   - a guest's tap on "add" now goes into the guest's own cart (it used to open
++ *     the sign-up sheet and replay the add into whichever account signed in);
++ *   - the "واپس لائیں" undo toast stays on screen for seconds — tapping it after a
++ *     sign-out must not put the previous account's line into the guest's cart.
++ */
++import { renderToStaticMarkup } from 'react-dom/server';
++import { beforeEach, describe, expect, it, vi } from 'vitest';
++
++vi.mock('@capacitor/core', () => ({ Capacitor: { isNativePlatform: () => false }, CapacitorHttp: {} }));
++vi.mock('./useNav', () => ({ useNav: () => ({ go() {}, back() {}, canGoBack: false, path: '/' }) }));
++
++const said = { toasts: [], sheets: 0 };
++vi.mock('../state/ui', () => ({
++  useUI: () => ({
++    toast: (text, action) => said.toasts.push({ text, action }),
++    stockAlert() {},
++    openSheet: () => {
++      said.sheets += 1;
++    },
++    confirm() {},
++  }),
++}));
++
++let store;
++vi.mock('../state/store', async (orig) => {
++  const real = await orig();
++  return {
++    ...real,
++    useStore: () => ({
++      state: store,
++      dispatch: (a) => {
++        store = real.reducer(store, a);
++      },
++    }),
++  };
++});
++
++const { applyErpCatalogue } = await import('../lib/catalog');
++const { reducer } = await import('../state/store');
++const { useShop } = await import('./useShop');
++
++const A = { id: 11, phone: '923001111111', shop_name: 'Hamza Shop', name: 'Hamza' };
++
++function shop() {
++  let s;
++  const Grab = () => {
++    s = useShop();
++    return null;
++  };
++  renderToStaticMarkup(<Grab />);
++  return s;
++}
++const pids = () => store.cart.map((l) => l.pid).sort();
++
++beforeEach(() => {
++  applyErpCatalogue([
++    { id: 501, title: 'سرف', price: 258, stock: 50, minQty: 1, categoryId: 1, brand: 1, carton: null },
++    { id: 502, title: 'صابن', price: 90, stock: 50, minQty: 1, categoryId: 1, brand: 1, carton: null },
++    { id: 503, title: 'چائے', price: 400, stock: 50, minQty: 1, categoryId: 1, brand: 1, carton: null },
++  ]);
++  store = {
++    user: null,
++    auth: { status: 'loading', token: null, expiresAt: null, customer: null },
++    session: {},
++    cart: [],
++    cartOwner: null,
++    carts: {},
++    orders: [],
++    favorites: [],
++  };
++  said.toasts = [];
++  said.sheets = 0;
++});
++
++describe('guest cart', () => {
++  it('a guest’s add goes into the guest cart, without the sign-up sheet', () => {
++    store = reducer(reducer(store, { type: 'auth/ready' }), { type: 'user/guest' });
++    expect(shop().addToCart('503', 'unit', 2)).toBe(true);
++    expect(store.cart).toEqual([{ pid: '503', sell: 'unit', qty: 2 }]);
++    expect(store.cartOwner).toBe('guest');
++    expect(said.sheets).toBe(0);
++    expect(store.session.pendingAdd ?? null).toBeNull();
++  });
++
++  it('favourites still ask a guest to create an account', () => {
++    store = reducer(reducer(store, { type: 'auth/ready' }), { type: 'user/guest' });
++    shop().toggleFavorite('503');
++    expect(said.sheets).toBe(1);
++    expect(store.favorites).toEqual([]);
++  });
++});
++
++describe('the undo toast outliving the session', () => {
++  it('undo tapped after logout does not restore A’s line into the guest cart', () => {
++    store = reducer(reducer(store, { type: 'auth/ready' }), { type: 'auth/signedIn', token: 't-A', customer: A });
++    shop().addToCart('501', 'unit', 1);
++    shop().addToCart('502', 'unit', 1);
++    shop().setQty('501', 'unit', 0); // below the minimum → removed, with an undo toast
++    const undo = said.toasts.find((t) => t.action?.label === 'واپس لائیں').action;
++
++    store = reducer(reducer(store, { type: 'auth/cleared' }), { type: 'user/guest' });
++    undo.onClick();
++    expect(pids()).toEqual([]);
++
++    // Back in A's session the same undo still means nothing — the toast has gone
++    // and A's cart is exactly as it was left.
++    store = reducer(store, { type: 'auth/signedIn', token: 't-A2', customer: A });
++    expect(pids()).toEqual(['502']);
++  });
++
++  it('undo within the same session still works', () => {
++    store = reducer(reducer(store, { type: 'auth/ready' }), { type: 'auth/signedIn', token: 't-A', customer: A });
++    shop().addToCart('501', 'unit', 1);
++    shop().setQty('501', 'unit', 0);
++    said.toasts.find((t) => t.action?.label === 'واپس لائیں').action.onClick();
++    expect(pids()).toEqual(['501']);
++  });
++});
+diff -ruN '--exclude=node_modules' '--exclude=assets' '--exclude=test-fixtures' '--exclude=dist' pristine/src/hooks/useShop.jsx pcview/src/hooks/useShop.jsx
+--- pristine/src/hooks/useShop.jsx	2026-11-12 23:57:02.477093059 +0500
++++ pcview/src/hooks/useShop.jsx	2026-11-13 11:43:37.660561171 +0500
+@@ -3,13 +3,18 @@
+ import { getProduct, minQty } from '../lib/catalog';
+ import { isLowStock, makeIssue, piecesPer } from '../lib/stockAlert';
+ import { clampLineQty, roomToAdd, unitWord } from '../lib/stockLimit';
+-import { isGuest, useStore } from '../state/store';
++import { isGuest, ownerOf, useStore } from '../state/store';
+ import { useUI } from '../state/ui';
+ import { useNav } from './useNav';
+ 
+ /**
+  * Cart & favourites actions with the business rules attached:
+- * guests are asked to create an account, stock is checked, and every change is confirmed with a toast.
++ * stock is checked and every change is confirmed with a toast. A guest has a cart
++ * of their own (kept apart from every account's — see CART POLICY in
++ * state/store.jsx); favourites still ask a guest to create an account.
++ *
++ * Every cart write names the cart it is meant for (`owner`). The undo toast fires
++ * seconds later, possibly after a sign-out, and the reducer drops it then.
+  *
+  * Stock is a hard limit here, not a warning: a quantity is clamped to what the
+  * catalogue says is left (lib/stockLimit) before it reaches the cart, and the
+@@ -23,6 +28,7 @@
+ 
+   return useMemo(() => {
+     const guest = isGuest(state);
++    const owner = ownerOf(state);
+ 
+     /*
+      * Stock feedback after a quantity changes — the same alert everywhere.
+@@ -50,11 +56,6 @@
+         return false;
+       }
+       const amount = qty || minQty(product);
+-      if (guest) {
+-        dispatch({ type: 'session/patch', patch: { pendingAdd: { pid, sell, qty: amount } } });
+-        ui.openSheet(<GateSheet kind="cart" />, { label: 'اکاؤنٹ بنائیں' });
+-        return false;
+-      }
+       const existing = state.cart.find((l) => l.pid === pid && l.sell === sell);
+       const room = roomToAdd(product, sell, state.cart);
+       if (product.stock <= 0 || room <= 0) {
+@@ -72,7 +73,7 @@
+         return false;
+       }
+       const add = Math.min(amount, room);
+-      dispatch({ type: 'cart/add', pid, sell, qty: add });
++      dispatch({ type: 'cart/add', pid, sell, qty: add, owner });
+       if (add < amount) {
+         ui.toast(`اسٹاک کم ہے — ${product.ur} کے صرف ${add} ${unitWord(sell)} شامل ہوئے (کل اسٹاک ${Number(product.stock)} عدد)`);
+       } else {
+@@ -88,8 +89,8 @@
+       const index = state.cart.findIndex((i) => i.pid === pid && i.sell === sell);
+       if (index < 0) return;
+       const item = state.cart[index];
+-      dispatch({ type: 'cart/remove', pid, sell });
+-      ui.toast('آئٹم ہٹا دیا گیا', { label: 'واپس لائیں', onClick: () => dispatch({ type: 'cart/restore', item, index }) });
++      dispatch({ type: 'cart/remove', pid, sell, owner });
++      ui.toast('آئٹم ہٹا دیا گیا', { label: 'واپس لائیں', onClick: () => dispatch({ type: 'cart/restore', item, index, owner }) });
+     };
+ 
+     /**
+@@ -105,12 +106,12 @@
+       if (capped && allowed <= before) {
+         // Already at (or over) the limit: nothing to add. A line left above a
+         // stock that has since dropped is brought down to it — and said so.
+-        if (allowed < before && allowed >= minQty(product)) dispatch({ type: 'cart/setQty', pid, sell, qty: allowed });
++        if (allowed < before && allowed >= minQty(product)) dispatch({ type: 'cart/setQty', pid, sell, qty: allowed, owner });
+         else if (allowed < minQty(product) && before > allowed) return removeWithUndo(pid, sell);
+         ui.toast(`اسٹاک میں صرف ${max} ${unitWord(sell)} دستیاب ہیں`);
+         return undefined;
+       }
+-      dispatch({ type: 'cart/setQty', pid, sell, qty: allowed });
++      dispatch({ type: 'cart/setQty', pid, sell, qty: allowed, owner });
+       if (capped) ui.toast(`اسٹاک میں صرف ${max} ${unitWord(sell)} دستیاب ہیں`);
+       else if (allowed > before) stockFeedback(product, state.cart.map((l) => (l.pid === pid && l.sell === sell ? { ...l, qty: allowed } : l)));
+       return undefined;
+diff -ruN '--exclude=node_modules' '--exclude=assets' '--exclude=test-fixtures' '--exclude=dist' pristine/src/screens/Cart.jsx pcview/src/screens/Cart.jsx
+--- pristine/src/screens/Cart.jsx	2026-11-12 23:57:02.476444053 +0500
++++ pcview/src/screens/Cart.jsx	2026-11-13 11:43:37.664482173 +0500
+@@ -10,7 +10,7 @@
+ import { cartCount, cartSubtotal, getProduct, knownLines, minOrderValue, resolveArea, sellInfo } from '../lib/catalog';
+ import { limitNote, maxUnits, overLimitLines, unitWord } from '../lib/stockLimit';
+ import { money, nextDeliveryDate } from '../lib/format';
+-import { useStore } from '../state/store';
++import { ownerOf, useStore } from '../state/store';
+ import { useUI } from '../state/ui';
+ 
+ function InfoRow({ label, children }) {
+@@ -99,6 +99,8 @@
+   // until the catalogue loads; one whose product has since been switched off is
+   // not drawn and not counted.
+   const lines = knownLines(state.cart);
++  // A confirm dialog can outlive the session it was opened in (CART POLICY, state/store.jsx).
++  const owner = ownerOf(state);
+   const subtotal = cartSubtotal(lines);
+   const minOrder = minOrderValue();
+   const shortBy = minOrder - subtotal;
+@@ -113,7 +115,7 @@
+       okLabel: 'خالی کریں',
+       danger: true,
+       onOk: () => {
+-        dispatch({ type: 'cart/clear' });
++        dispatch({ type: 'cart/clear', owner });
+         ui.toast('کارٹ خالی کر دیا گیا');
+       },
+     });
+@@ -125,7 +127,7 @@
+       okLabel: 'نکالیں',
+       danger: true,
+       onOk: () => {
+-        dispatch({ type: 'cart/remove', pid: item.pid, sell: item.sell });
++        dispatch({ type: 'cart/remove', pid: item.pid, sell: item.sell, owner });
+         ui.toast('شے نکال دی گئی');
+       },
+     });
+@@ -146,7 +148,7 @@
+       okLabel: 'درست کریں',
+       onOk: () => {
+         overStock.forEach((l) =>
+-          l.max > 0 ? dispatch({ type: 'cart/setQty', pid: l.pid, sell: l.sell, qty: l.max }) : dispatch({ type: 'cart/remove', pid: l.pid, sell: l.sell }));
++          l.max > 0 ? dispatch({ type: 'cart/setQty', pid: l.pid, sell: l.sell, qty: l.max, owner }) : dispatch({ type: 'cart/remove', pid: l.pid, sell: l.sell, owner }));
+         ui.toast('مقدار اسٹاک کے مطابق کر دی گئی');
+       },
+     });
+diff -ruN '--exclude=node_modules' '--exclude=assets' '--exclude=test-fixtures' '--exclude=dist' pristine/src/screens/Checkout.jsx pcview/src/screens/Checkout.jsx
+--- pristine/src/screens/Checkout.jsx	2026-11-12 23:57:02.476476928 +0500
++++ pcview/src/screens/Checkout.jsx	2026-11-13 11:43:37.668588861 +0500
+@@ -15,7 +15,7 @@
+ import { ErpError, submitOrder } from '../lib/erp';
+ import { downscaleImage } from '../lib/image';
+ import { isConnectivityCode } from '../lib/netcheck';
+-import { buildOrder, useStore } from '../state/store';
++import { buildOrder, ownerOf, useStore } from '../state/store';
+ import { useUI } from '../state/ui';
+ 
+ /* Payment proof: empty drop zone → preview card with replace / remove. */
+@@ -192,6 +192,8 @@
+     const key = JSON.stringify([state.cart, shot?.name, shot?.size, shot?.src?.length]);
+     if (pending.current?.key !== key) pending.current = { key, order: buildOrder(state) };
+     const { order } = pending.current;
++    // Whose cart this order empties, fixed now: the reply may arrive after a sign-out.
++    const owner = ownerOf(state);
+     setSending(true);
+     try {
+       const res = await submitOrder(order, { user: state.user, shot });
+@@ -221,7 +223,7 @@
+       };
+       pending.current = null;
+       placed.current = true;
+-      dispatch({ type: 'order/place', order: confirmed });
++      dispatch({ type: 'order/place', order: confirmed, owner });
+       navigate(`/order-placed/${order.id}`, { replace: true, state: { root: true } });
+     } catch (err) {
+       setSending(false);
+diff -ruN '--exclude=node_modules' '--exclude=assets' '--exclude=test-fixtures' '--exclude=dist' pristine/src/screens/Notifications.jsx pcview/src/screens/Notifications.jsx
+--- pristine/src/screens/Notifications.jsx	2026-11-12 23:57:02.476563404 +0500
++++ pcview/src/screens/Notifications.jsx	2026-11-13 11:43:37.672665297 +0500
+@@ -90,13 +90,14 @@
+     const ref = target.startsWith('/order/') ? target.slice('/order/'.length) : null;
+     if (ref && !state.orders?.some((o) => o.id === ref)) {
+       try {
+-        const order = await fetchOrder(state.auth?.token, ref);
++        const token = state.auth?.token;
++        const order = await fetchOrder(token, ref);
+         if (!order) {
+           ui.toast('یہ آرڈر اب دستیاب نہیں');
+           nav.go('/orders', { tab: true });
+           return;
+         }
+-        dispatch({ type: 'orders/adopt', orders: [order] });
++        dispatch({ type: 'orders/adopt', orders: [order], token });
+       } catch (err) {
+         ui.toast(err?.urdu || 'آرڈر نہیں کھل سکا — دوبارہ کوشش کریں');
+         return;
+diff -ruN '--exclude=node_modules' '--exclude=assets' '--exclude=test-fixtures' '--exclude=dist' pristine/src/screens/Orders.jsx pcview/src/screens/Orders.jsx
+--- pristine/src/screens/Orders.jsx	2026-11-12 23:57:02.476573780 +0500
++++ pcview/src/screens/Orders.jsx	2026-11-13 11:43:37.676779202 +0500
+@@ -516,7 +516,7 @@
+       // of it is worth keeping over what this device already holds.
+       .then((full) => {
+         if (!alive) return;
+-        if (full) dispatch({ type: 'orders/adopt', orders: [full] });
++        if (full) dispatch({ type: 'orders/adopt', orders: [full], token });
+         setDetail('done');
+       })
+       .catch(() => alive && setDetail('failed'));
+diff -ruN '--exclude=node_modules' '--exclude=assets' '--exclude=test-fixtures' '--exclude=dist' pristine/src/state/store.cart-session.test.js pcview/src/state/store.cart-session.test.js
+--- pristine/src/state/store.cart-session.test.js	1970-01-01 05:00:00.000000000 +0500
++++ pcview/src/state/store.cart-session.test.js	2026-11-13 11:43:37.680718936 +0500
+@@ -0,0 +1,254 @@
++/*
++ * Whose cart is on screen — the regression suite for the cart that leaked across
++ * sign-out (Hamza Shop's cart drawn for the guest who used the phone next).
++ *
++ * Policy under test (CART POLICY in store.jsx):
++ *   - every account has its own cart, parked on the handset while signed out and
++ *     restored only when that same account signs in again;
++ *   - a guest has one cart of their own, never copied into any account;
++ *   - a write or a server answer that belongs to an ended session is dropped;
++ *   - the catalogue-side state (area, delivery time, offers seen) is untouched.
++ *
++ * The whole reducer runs; nothing is mocked. Product ids are numeric ERP ids,
++ * which the reducer and loadState accept without the catalogue loaded.
++ */
++import { afterEach, beforeEach, describe, expect, it } from 'vitest';
++
++import { STORAGE_KEY, loadState, ownerOf, persistedOf, reducer } from './store';
++
++const A = { id: 11, phone: '923001111111', shop_name: 'Hamza Shop', name: 'Hamza', profile_complete: true };
++const B = { id: 22, phone: '923002222222', shop_name: 'Bismillah Store', name: 'Bilal', profile_complete: true };
++
++const P_A = { pid: '501', sell: 'unit' };
++const P_B = { pid: '502', sell: 'carton' };
++const P_C = { pid: '503', sell: 'unit' };
++
++/* A handset with storage ('localStorage' is absent under node). */
++let disk;
++beforeEach(() => {
++  disk = new Map();
++  globalThis.localStorage = {
++    getItem: (k) => (disk.has(k) ? disk.get(k) : null),
++    setItem: (k, v) => disk.set(k, String(v)),
++    removeItem: (k) => disk.delete(k),
++  };
++});
++afterEach(() => {
++  delete globalThis.localStorage;
++});
++
++const run = (state, ...actions) => actions.reduce(reducer, state);
++const fresh = () => loadState();
++const boot = (state) => reducer(state, { type: 'auth/ready' });
++const signIn = (state, customer, token) => reducer(state, { type: 'auth/signedIn', token, expiresAt: null, customer });
++const logout = (state) => reducer(state, { type: 'auth/cleared' });
++const guest = (state) => reducer(state, { type: 'user/guest' });
++const add = (state, line, qty = 1) => reducer(state, { type: 'cart/add', ...line, qty, owner: ownerOf(state) });
++/* What the screens draw: the active cart, nothing else. */
++const visible = (state) => state.cart.map((l) => l.pid).sort();
++/* Close the app and open it again: persist, then load from what was written. */
++const restart = (state) => {
++  localStorage.setItem(STORAGE_KEY, JSON.stringify(persistedOf(state)));
++  return loadState();
++};
++
++/** Scenario A: Account A signs in and adds products A and B. */
++const scenarioA = () => {
++  let s = boot(fresh());
++  s = signIn(s, A, 't-A');
++  s = add(s, P_A, 2);
++  s = add(s, P_B, 1);
++  return s;
++};
++
++describe('A–E: the reported leak, end to end', () => {
++  it('A: account A adds products A and B to its own cart', () => {
++    const s = scenarioA();
++    expect(visible(s)).toEqual(['501', '502']);
++    expect(s.cartOwner).toBe('c:11');
++  });
++
++  it('B: logging out removes A and B from the screen; nothing late can bring them back', () => {
++    const signedIn = scenarioA();
++    const undo = { type: 'cart/restore', item: { ...P_A, qty: 2 }, index: 0, owner: ownerOf(signedIn) };
++    let s = logout(signedIn);
++    expect(visible(s)).toEqual([]);
++
++    // Requests that were in flight under A's session answer after the logout.
++    s = run(
++      s,
++      undo,
++      { type: 'cart/add', ...P_B, qty: 3, owner: 'c:11' },
++      { type: 'cart/setQty', ...P_A, qty: 5, owner: 'c:11' },
++      { type: 'orders/adopt', orders: [{ id: 'MSM-111111', createdAt: 1, total: 9000, shop: 'Hamza Shop' }], token: 't-A' },
++      { type: 'order/sync', updates: [{ ref: 'MSM-111111', status: 'confirmed' }], token: 't-A' },
++      { type: 'fav/replace', ids: ['501'], token: 't-A' },
++    );
++    expect(visible(s)).toEqual([]);
++    expect(s.orders).toEqual([]);
++    expect(s.favorites).toEqual([]);
++  });
++
++  it('C: a guest sees neither A nor B, and adding C shows only C', () => {
++    let s = guest(logout(scenarioA()));
++    expect(visible(s)).toEqual([]);
++    s = add(s, P_C);
++    expect(visible(s)).toEqual(['503']);
++    expect(s.cartOwner).toBe('guest');
++  });
++
++  it('D: account B signing in next gets none of A, B or C', () => {
++    let s = add(guest(logout(scenarioA())), P_C);
++    s = signIn(s, B, 't-B');
++    expect(visible(s)).toEqual([]);
++    expect(s.cartOwner).toBe('c:22');
++    s = add(s, P_C, 4);
++    expect(s.cart).toEqual([{ ...P_C, qty: 4 }]);
++  });
++
++  it('E: account A signing in again gets back exactly its own A and B — not the guest C, not B’s lines', () => {
++    let s = add(guest(logout(scenarioA())), P_C);
++    s = add(signIn(s, B, 't-B'), P_C, 4);
++    s = guest(logout(s));
++    expect(visible(s)).toEqual(['503']); // the guest's own cart came back for the guest
++    s = signIn(s, A, 't-A2');
++    expect(s.cart).toEqual([
++      { ...P_A, qty: 2 },
++      { ...P_B, qty: 1 },
++    ]);
++    // …and B's and the guest's carts are still parked for them alone.
++    expect(s.carts['c:22']).toEqual([{ ...P_C, qty: 4 }]);
++    expect(s.carts.guest).toEqual([{ ...P_C, qty: 1 }]);
++  });
++});
++
++describe('edge cases', () => {
++  it('logout while an order is being placed: the order is not written into the next session, and A’s cart cannot be sent twice', () => {
++    const placing = scenarioA();
++    const owner = ownerOf(placing); // captured when "place order" was tapped
++    let s = guest(logout(placing));
++    s = reducer(s, { type: 'order/place', order: { id: 'MSM-222222', createdAt: 2, items: [], total: 1 }, owner });
++    expect(s.orders).toEqual([]);
++    expect(visible(s)).toEqual([]);
++    expect(s.carts['c:11']).toBeUndefined(); // already ordered — not restored to A
++    expect(signIn(s, A, 't-A').cart).toEqual([]);
++  });
++
++  it('an order placed within the same session still empties the cart', () => {
++    const s = scenarioA();
++    const next = reducer(s, { type: 'order/place', order: { id: 'MSM-333333', createdAt: 3, items: [] }, owner: ownerOf(s) });
++    expect(next.cart).toEqual([]);
++    expect(next.orders.map((o) => o.id)).toEqual(['MSM-333333']);
++  });
++
++  it('token expiry (auth/cleared from the boot check or a 401) isolates the cart exactly like a logout', () => {
++    const s = reducer(scenarioA(), { type: 'auth/cleared' });
++    expect(visible(s)).toEqual([]);
++    expect(s.carts['c:11'].map((l) => l.pid)).toEqual(['501', '502']);
++    expect(s.auth.token).toBeNull();
++  });
++
++  it('a refreshed token for the same account keeps the cart and accepts answers carrying the new token', () => {
++    let s = reducer(scenarioA(), { type: 'auth/token', token: 't-A-new', expiresAt: null });
++    expect(visible(s)).toEqual(['501', '502']);
++    s = reducer(s, { type: 'fav/replace', ids: ['9'], token: 't-A-new' });
++    expect(s.favorites).toEqual(['9']);
++    // …while one fetched under the rotated-out token is refused.
++    expect(reducer(s, { type: 'fav/replace', ids: ['8'], token: 't-A' }).favorites).toEqual(['9']);
++  });
++
++  it('rapid logout / login / logout / login across two accounts never mixes lines', () => {
++    let s = scenarioA();
++    for (let i = 0; i < 5; i += 1) {
++      s = add(signIn(logout(s), B, `t-B${i}`), P_C, 1);
++      s = signIn(logout(s), A, `t-A${i}`);
++    }
++    expect(s.cart.map((l) => l.pid).sort()).toEqual(['501', '502']);
++    expect(s.carts['c:22']).toEqual([{ ...P_C, qty: 5 }]);
++    expect(s.carts.guest).toBeUndefined();
++  });
++
++  it('the boot check re-signing the same account twice (cached, then confirmed) does not move the cart', () => {
++    let s = scenarioA();
++    s = signIn(s, A, 't-A');
++    s = signIn(s, { ...A, name: 'Hamza Ali' }, 't-A');
++    expect(visible(s)).toEqual(['501', '502']);
++    expect(s.carts).toEqual({});
++  });
++
++  it('a profile or phone-number change keeps the account’s cart (the owner is the customer id)', () => {
++    const s = reducer(scenarioA(), { type: 'auth/customer', customer: { ...A, phone: '923007777777' } });
++    expect(visible(s)).toEqual(['501', '502']);
++    expect(ownerOf(s)).toBe('c:11');
++  });
++
++  it('a signed-in account tapping "browse as guest" keeps its own cart', () => {
++    const s = guest(scenarioA());
++    expect(visible(s)).toEqual(['501', '502']);
++  });
++
++  it('offline logout (the server is not told) still clears the screen: the reducer does not wait for the network', () => {
++    // useAuth.abandonSession dispatches auth/cleared without calling the server.
++    const s = reducer(scenarioA(), { type: 'auth/cleared' });
++    expect(visible(s)).toEqual([]);
++    expect(s.cartOwner).toBe('guest');
++  });
++
++  it('the handset’s own settings survive every switch', () => {
++    let s = reducer(scenarioA(), { type: 'area/set', id: 'cargo2' });
++    s = run(s, { type: 'time/set', time: '10:00 AM' }, { type: 'offers/seen' });
++    s = signIn(guest(logout(s)), B, 't-B');
++    expect(s.area).toBe('cargo2');
++    expect(s.deliveryTime).toBe('10:00 AM');
++    expect(s.offersSeen).toBe(true);
++  });
++});
++
++describe('app restart', () => {
++  it('a guest’s cart is still the guest’s after the app is closed and opened again', () => {
++    let s = add(guest(boot(fresh())), P_C, 2);
++    s = guest(boot(restart(s)));
++    expect(s.cart).toEqual([{ ...P_C, qty: 2 }]);
++  });
++
++  it('a signed-out handset restarts on the guest cart, with A’s cart still parked for A', () => {
++    let s = add(guest(logout(scenarioA())), P_C);
++    s = boot(restart(s));
++    expect(visible(guest(s))).toEqual(['503']);
++    expect(visible(signIn(guest(s), A, 't-A'))).toEqual(['501', '502']);
++  });
++
++  it('a signed-in handset restarts straight into its own cart', () => {
++    const s = signIn(restart(scenarioA()), A, 't-A');
++    expect(visible(s)).toEqual(['501', '502']);
++  });
++
++  it('a cart written by the previous build (no owner) is dropped when nobody is signed in — the leak on upgrade', () => {
++    localStorage.setItem(STORAGE_KEY, JSON.stringify({ cart: [{ ...P_A, qty: 2 }, { ...P_B, qty: 1 }], orders: [], favorites: [] }));
++    const s = guest(boot(loadState()));
++    expect(visible(s)).toEqual([]);
++    expect(visible(signIn(s, B, 't-B'))).toEqual([]);
++  });
++
++  it('a cart written by the previous build is kept for the account whose session the boot restores', () => {
++    localStorage.setItem(STORAGE_KEY, JSON.stringify({ cart: [{ ...P_A, qty: 2 }], orders: [], favorites: [] }));
++    const s = signIn(loadState(), A, 't-A');
++    expect(s.cart).toEqual([{ ...P_A, qty: 2 }]);
++    expect(s.cartOwner).toBe('c:11');
++  });
++
++  it('corrupt parked carts in storage are ignored rather than crashing the app', () => {
++    localStorage.setItem(STORAGE_KEY, JSON.stringify({ cart: [], cartOwner: 42, carts: { 'c:11': 'nope', 'c:22': [{ ...P_C, qty: 1 }] } }));
++    const s = loadState();
++    expect(s.cartOwner).toBeNull();
++    expect(s.carts).toEqual({ 'c:22': [{ ...P_C, qty: 1 }] });
++  });
++
++  it('persists the owner and the parked carts, and nothing about the signed-in user', () => {
++    const saved = persistedOf(logout(scenarioA()));
++    expect(saved.cartOwner).toBe('guest');
++    expect(saved.carts['c:11']).toHaveLength(2);
++    expect(saved).not.toHaveProperty('user');
++    expect(saved).not.toHaveProperty('auth');
++  });
++});
+diff -ruN '--exclude=node_modules' '--exclude=assets' '--exclude=test-fixtures' '--exclude=dist' pristine/src/state/store.isolation.test.js pcview/src/state/store.isolation.test.js
+--- pristine/src/state/store.isolation.test.js	2026-11-12 23:57:02.476333493 +0500
++++ pcview/src/state/store.isolation.test.js	2026-11-13 11:43:37.684658709 +0500
+@@ -6,7 +6,8 @@
+  * payment verification, the shop's name and number on each — stayed in the
+  * blob and was drawn under "میرے آرڈر" for whoever signed in next. Favourites
+  * were already cleared; these pin that orders go the same way, and that the
+- * cart, which belongs to nobody's account, does not.
++ * cart is parked under its own account rather than left for the next person
++ * (see CART POLICY in store.jsx and store.cart-session.test.js).
+  */
+ import { describe, expect, it } from 'vitest';
+ 
+@@ -29,14 +30,21 @@
+ });
+ 
+ describe('signing out', () => {
+-  it.each(['auth/cleared', 'user/logout'])('%s drops the order history and the favourites, and keeps the cart', (type) => {
++  /*
++   * The cart used to be kept here ("it belongs to nobody's account"), which is
++   * how the previous shopkeeper's cart showed to the next person on the handset.
++   * It now belongs to the account: parked under it, not shown to anyone else.
++   */
++  it.each(['auth/cleared', 'user/logout'])('%s drops the order history and the favourites, and parks the cart under its account', (type) => {
+     const next = reducer(signedIn(), { type });
+ 
+     expect(next.orders).toEqual([]);
+     expect(next.favorites).toEqual([]);
+     expect(next.user).toBeNull();
+     expect(next.auth.token).toBeNull();
+-    expect(next.cart).toEqual([{ pid: '115', sell: 'unit', qty: 2 }]);
++    expect(next.cart).toEqual([]);
++    expect(next.cartOwner).toBe('guest');
++    expect(next.carts).toEqual({ 'c:1': [{ pid: '115', sell: 'unit', qty: 2 }] });
+   });
+ 
+   it('the next account starts from an empty history and only ever sees what the server adopts for it', () => {
+diff -ruN '--exclude=node_modules' '--exclude=assets' '--exclude=test-fixtures' '--exclude=dist' pristine/src/state/store.jsx pcview/src/state/store.jsx
+--- pristine/src/state/store.jsx	2026-11-12 23:57:02.476343545 +0500
++++ pcview/src/state/store.jsx	2026-11-13 11:43:37.688559251 +0500
+@@ -28,7 +28,7 @@
+  * only reads the keys below, so the stale value is ignored and the next write
+  * drops it.
+  */
+-const PERSISTED = ['area', 'customAddr', 'cart', 'orders', 'favorites', 'offersSeen', 'deliveryTime'];
++const PERSISTED = ['area', 'customAddr', 'cart', 'cartOwner', 'carts', 'orders', 'favorites', 'offersSeen', 'deliveryTime'];
+ /* How long a run of changes may settle before one write goes to localStorage. */
+ const PERSIST_AFTER_MS = 250;
+ 
+@@ -54,7 +54,15 @@
+   user: null, // null = signed out · { phone: '' } = guest · { phone, shop, name } = account
+   area: 'cargo1',
+   customAddr: null,
+-  cart: [], // [{ pid, sell, qty }]
++  cart: [], // [{ pid, sell, qty }] — the active cart, owned by `cartOwner`
++  /*
++   * Whose cart `cart` is: 'guest', 'c:<customer id>', or null for a cart written
++   * by a build that did not record an owner (see ownerOf). `carts` holds the
++   * other owners' carts, parked on this handset until that owner is back.
++   * See CART POLICY below.
++   */
++  cartOwner: null,
++  carts: {},
+   orders: [],
+   favorites: [],
+   offersSeen: false,
+@@ -70,7 +78,8 @@
+   };
+ }
+ 
+-function loadState() {
++/** Exported for the tests (state/store.cart-session.test.js); the provider is its only caller. */
++export function loadState() {
+   let saved = {};
+   try {
+     saved = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {};
+@@ -101,6 +110,15 @@
+    */
+   const known = (i) => getProduct(i.pid) || isErpProductId(i.pid);
+   state.cart = state.cart.filter(known);
++  // Parked carts (see CART POLICY) get the same treatment as the active one.
++  const parked = state.carts && typeof state.carts === 'object' && !Array.isArray(state.carts) ? state.carts : {};
++  state.carts = {};
++  for (const [owner, lines] of Object.entries(parked)) {
++    if (!Array.isArray(lines)) continue;
++    const kept = lines.map((i) => ({ ...i, pid: migrateErpIds(i.pid) })).filter(known);
++    if (kept.length) state.carts[owner] = kept;
++  }
++  if (typeof state.cartOwner !== 'string') state.cartOwner = null;
+   // Real orders only: every order here was placed in the ERP (the old local demo
+   // orders are dropped). A line with a snapshot renders from it whatever happens to
+   // the product later; an older line without one needs its product.
+@@ -108,31 +126,97 @@
+   return state;
+ }
+ 
++/** What is written to localStorage: the PERSISTED keys and nothing else. */
++export const persistedOf = (state) => Object.fromEntries(PERSISTED.map((k) => [k, state[k]]));
++export { STORAGE_KEY };
++
+ const sameLine = (a) => (i) => i.pid === a.pid && i.sell === a.sell;
+ 
++/*
++ * CART POLICY — one cart per owner, never shared.
++ *
++ *   - Each signed-in account has its own cart, keyed 'c:<customer id>'. Signing
++ *     out (or the token expiring) parks it on this handset and the next session
++ *     starts from its own cart. When the same account signs in again its cart
++ *     comes back; no other account and no guest ever sees it.
++ *   - A guest has one cart, keyed 'guest'. It is never copied into an account:
++ *     signing in parks it, and becoming a guest again brings it back.
++ *   - A cart from an older build has no owner (null). It belongs to the
++ *     customer the state says is signed in; with nobody signed in it cannot be
++ *     attributed to anyone, so it is dropped rather than shown to a stranger.
++ *   - Only the cart moves. Catalogue, banners, area, delivery time and the
++ *     "offers seen" flag are the handset's and are untouched; orders and
++ *     favourites are cleared on sign-out as before and come back from the server.
++ *
++ * Writes that happen later than the tap that caused them (an undo toast, the
++ * order placement, the sign-in replay of a guest's add) carry the owner they were
++ * meant for; the reducer drops one whose owner is no longer the active cart.
++ * Server responses for an account (orders, payment progress, favourites) carry
++ * the token they were fetched with and are dropped once that token is gone, so a
++ * request still in flight at sign-out cannot write into the next session.
++ */
++export const ownerKey = (customer) => {
++  const id = customer?.id ?? customer?.phone;
++  return id == null || id === '' ? null : `c:${id}`;
++};
++/** The owner of the active cart, resolving a cart from an older build. */
++export const ownerOf = (state) => state.cartOwner ?? ownerKey(state.auth?.customer);
++
++/** Park the active cart under its owner and make `next`'s cart the active one. */
++function switchCart(state, next) {
++  const current = ownerOf(state);
++  if (current === next && state.cartOwner === next) return state;
++  if (current === next) return { ...state, cartOwner: next };
++  const carts = { ...(state.carts ?? {}) };
++  if (current) {
++    if (state.cart.length) carts[current] = state.cart;
++    else delete carts[current];
++  } // no owner = a legacy cart with nobody to attribute it to: dropped.
++  const cart = next ? carts[next] ?? [] : [];
++  if (next) delete carts[next];
++  return { ...state, cart, carts, cartOwner: next };
++}
++
++/** A deferred cart write meant for another owner's cart. */
++const staleOwner = (state, action) => action.owner !== undefined && action.owner !== ownerOf(state);
++/** A server answer fetched under a session that has since ended or changed. */
++const staleToken = (state, action) => action.token !== undefined && action.token !== state.auth.token;
++
+ export function reducer(state, action) {
+   switch (action.type) {
+     /* ---- account ---- */
+-    case 'user/guest':
+-      return { ...state, user: state.user ?? { phone: '', shop: '' }, auth: { ...state.auth, status: 'ready' } };
++    case 'user/guest': {
++      const next = { ...state, user: state.user ?? { phone: '', shop: '' }, auth: { ...state.auth, status: 'ready' } };
++      // A signed-in account choosing to browse keeps its own cart.
++      return state.auth.customer ? next : switchCart(next, 'guest');
++    }
+     case 'user/shop':
+       return { ...state, user: { ...state.user, shop: action.shop, name: action.name } };
+ 
+     /* ---- authentication (see lib/auth.js) ---- */
+ 
+     // Boot finished and there was no session to restore.
++    // Nobody is signed in, so the active cart can only be the guest's.
+     case 'auth/ready':
+-      return state.auth.status === 'ready' ? state : { ...state, auth: { ...EMPTY_AUTH, status: 'ready' } };
++      return state.auth.status === 'ready' ? state : switchCart({ ...state, auth: { ...EMPTY_AUTH, status: 'ready' } }, 'guest');
+ 
+     // A verified code, or a restored session. `user` is kept in the shape the
+     // existing screens already read, so nothing downstream had to change.
+-    case 'auth/signedIn':
++    case 'auth/signedIn': {
++      /*
++       * Switch to this account's cart. A legacy cart (no owner) seen at this
++       * point is a boot-time restore of the session it was built under, so it is
++       * adopted by this customer rather than dropped.
++       */
++      const owner = ownerKey(action.customer);
++      const base = state.cartOwner == null && !state.auth.customer ? { ...state, cartOwner: owner } : state;
+       return {
+-        ...state,
++        ...switchCart(base, owner),
+         auth: { status: 'ready', token: action.token, expiresAt: action.expiresAt ?? null, customer: action.customer },
+         user: { ...state.user, ...userFromCustomer(action.customer) },
+         session: { ...state.session, pendingAdd: null, afterLogin: null, otp: null, pendingPhone: null },
+       };
++    }
+ 
+     // Profile saved, or number changed: same customer, new details.
+     case 'auth/customer':
+@@ -159,12 +243,20 @@
+      * "میرے آرڈر" on the previous shopkeeper's orders. The account's own
+      * history comes straight back from the server on its next sign-in.
+      *
+-     * The cart is deliberately left: it is not read from any account and a
+-     * guest cannot use it (the pill is hidden for guests).
++     * The cart is parked under the account that owned it (see CART POLICY) and
++     * the guest cart becomes the active one, so nothing of this account's cart
++     * is visible to whoever uses the handset next.
+      */
+     case 'user/logout':
+     case 'auth/cleared':
+-      return { ...state, auth: { ...EMPTY_AUTH, status: 'ready' }, user: null, session: EMPTY_SESSION, favorites: [], orders: [] };
++      return {
++        ...switchCart(state, 'guest'),
++        auth: { ...EMPTY_AUTH, status: 'ready' },
++        user: null,
++        session: EMPTY_SESSION,
++        favorites: [],
++        orders: [],
++      };
+ 
+     /* ---- delivery ---- */
+     case 'area/set':
+@@ -183,6 +275,7 @@
+      * does not know, or one with no stock figure, is left to the ERP's check.
+      */
+     case 'cart/add': {
++      if (staleOwner(state, action)) return state;
+       const line = state.cart.find(sameLine(action));
+       const product = getProduct(action.pid);
+       const wanted = (line?.qty ?? 0) + action.qty;
+@@ -194,20 +287,24 @@
+       return { ...state, cart };
+     }
+     case 'cart/setQty': {
++      if (staleOwner(state, action)) return state;
+       const product = getProduct(action.pid);
+       const qty = product ? clampLineQty(product, action.sell, state.cart, action.qty).qty : action.qty;
+       if (qty <= 0) return state;
+       return { ...state, cart: state.cart.map((i) => (sameLine(action)(i) ? { ...i, qty } : i)) };
+     }
+     case 'cart/remove':
++      if (staleOwner(state, action)) return state;
+       return { ...state, cart: state.cart.filter((i) => !sameLine(action)(i)) };
+     case 'cart/restore': {
++      if (staleOwner(state, action)) return state;
+       if (state.cart.some(sameLine(action.item))) return state;
+       const cart = [...state.cart];
+       cart.splice(action.index, 0, action.item);
+       return { ...state, cart };
+     }
+     case 'cart/clear':
++      if (staleOwner(state, action)) return state;
+       return { ...state, cart: [] };
+ 
+     /* ---- favourites & offers ---- */
+@@ -218,6 +315,7 @@
+       };
+     // The account's list as the server holds it (see hooks/useFavouritesSync).
+     case 'fav/replace': {
++      if (staleToken(state, action)) return state;
+       const ids = action.ids.filter((id, i, all) => all.indexOf(id) === i);
+       const same = ids.length === state.favorites.length && ids.every((id, i) => id === state.favorites[i]);
+       return same ? state : { ...state, favorites: ids };
+@@ -226,7 +324,18 @@
+       return state.offersSeen ? state : { ...state, offersSeen: true };
+ 
+     /* ---- orders ---- */
++    /*
++     * Placed for `action.owner`. If that session ended while the order was on its
++     * way, the order is not written into the session now on screen (it comes back
++     * from the server when its account signs in); its parked cart is emptied so it
++     * cannot be sent a second time.
++     */
+     case 'order/place':
++      if (staleOwner(state, action)) {
++        const carts = { ...(state.carts ?? {}) };
++        delete carts[action.owner];
++        return { ...state, carts };
++      }
+       return { ...state, orders: [...state.orders, action.order], cart: [], session: { ...state.session, payShot: null } };
+     case 'order/cancel':
+       return {
+@@ -244,6 +353,7 @@
+      * adopted order once it is opened.
+      */
+     case 'orders/adopt': {
++      if (staleToken(state, action)) return state;
+       const mine = new Map(state.orders.map((o) => [o.id, o]));
+       let changed = false;
+ 
+@@ -282,6 +392,7 @@
+       return { ...state, orders: [...mine.values()].sort((a, b) => a.createdAt - b.createdAt) };
+     }
+     case 'order/sync': {
++      if (staleToken(state, action)) return state;
+       // Progress read back from the ERP: its order number, status, cancellation and payment verification.
+       const byRef = new Map(action.updates.map((u) => [u.ref, u]));
+       let changed = false;
+@@ -383,7 +494,7 @@
+   useEffect(() => {
+     const write = () => {
+       try {
+-        localStorage.setItem(STORAGE_KEY, JSON.stringify(Object.fromEntries(PERSISTED.map((k) => [k, state[k]]))));
++        localStorage.setItem(STORAGE_KEY, JSON.stringify(persistedOf(state)));
+       } catch {
+         /* storage may be unavailable (private mode) — the app still works in memory */
+       }
+diff -ruN '--exclude=node_modules' '--exclude=assets' '--exclude=test-fixtures' '--exclude=dist' pristine/src/styles/shell.css pcview/src/styles/shell.css
+--- pristine/src/styles/shell.css	2026-11-12 23:57:02.476790771 +0500
++++ pcview/src/styles/shell.css	2026-11-13 11:43:37.693241840 +0500
+@@ -350,71 +350,90 @@
+   right: var(--tabbar-inset);
+   bottom: calc(var(--safe-bottom) + var(--tabbar-gap));
+   z-index: 35;
+-  height: var(--tabbar-h);
+-  padding: 5px;
++  min-height: var(--tabbar-h);
++  padding: var(--nav-pad);
+   display: flex;
+   align-items: stretch;
+   gap: 2px;
+-  direction: ltr;
++  direction: ltr; /* the approved left-to-right order (TabBar.jsx) */
+   border-radius: var(--r-pill);
+-  background: rgba(252, 250, 247, 0.9);
++  background: var(--nav-bg);
+   -webkit-backdrop-filter: saturate(160%) blur(16px);
+   backdrop-filter: saturate(160%) blur(16px);
+-  border: 1px solid rgba(60, 40, 20, 0.1);
++  border: 1px solid var(--nav-border);
+   box-shadow:
+     0 10px 28px rgba(60, 40, 20, 0.16),
+     0 1px 0 rgba(255, 255, 255, 0.8) inset;
+ }
++/* The bar publishes its real height (BottomNav), so a taller bar keeps its room. */
++.has-tabs {
++  --tab-h: calc(var(--nav-measured, var(--tabbar-h)) + var(--tabbar-gap) + 8px);
++}
+ /*
+- * Nastaliq inks about 2.07em, so the label's line box is the tight Urdu one
+- * (--lh-ur-tight) and the icon carries no extra padding: icon and label stay
+- * apart and the descenders stay inside the pill.
++ * One item: icon row, then label row. The icon row is fixed, so the five icons
++ * share one line whatever their labels ink to; the label row uses the one-line
++ * Nastaliq height, so nothing is clipped and nothing needs an ellipsis.
+  */
+ .tabbar__tab {
+-  flex: 1 1 0;
+-  min-width: 0;
+-  padding: 3px 2px 4px;
+-  display: flex;
+-  flex-direction: column;
+-  align-items: center;
+-  justify-content: center;
+-  gap: 1px;
++  /* Sized by its label: short labels lend room to long ones, so فیورٹ لسٹ stays
++     on one line at 320px instead of wrapping in an equal-width column. */
++  flex: 1 1 auto;
++  /* Never narrower than its longest word: a two-word label wraps between its
++     words instead of being cut or broken mid-word. */
++  min-width: min-content;
++  padding: var(--nav-item-pad-y) 2px;
++  display: grid;
++  grid-template-rows: var(--nav-icon-box) auto;
++  justify-items: center;
++  /* Start, not centre: when one label wraps at a large font, its icon still
++     sits on the same line as the other four. */
++  align-content: start;
++  row-gap: 0;
+   border-radius: var(--r-pill);
+-  font-size: 12px;
++  font-size: clamp(10.5px, 3.1vw, var(--nav-label-fs));
+   font-weight: 700;
+-  line-height: var(--lh-ur-tight);
+-  white-space: nowrap;
+-  text-align: center;
+-  color: #1c1814;
++  color: var(--nav-fg);
+   transition:
+     color 0.2s ease,
+     background 0.2s ease;
++  -webkit-tap-highlight-color: transparent;
+ }
+-.tabbar__tab > span:last-child {
++.bnav__label {
++  display: block;
+   max-width: 100%;
+-  overflow: hidden;
+-  text-overflow: ellipsis;
++  line-height: var(--nav-label-lh);
++  text-align: center;
++  /* One line at normal sizes; at a large system font a two-word label wraps
++     (the bar grows to fit) rather than running into its neighbour. */
++  white-space: normal;
++  text-wrap: balance;
+ }
+ .tabbar__icon {
+   position: relative;
++  width: var(--nav-icon-box);
++  height: var(--nav-icon-box);
+   display: grid;
+   place-items: center;
+ }
+ .tabbar__icon svg {
+-  width: 24px;
+-  height: 24px;
++  width: var(--nav-icon);
++  height: var(--nav-icon);
+ }
+ .tabbar__tab.is-active {
+-  color: #6b4824;
++  color: var(--nav-fg-active);
+   font-weight: 800;
+-  background: #e5e0d9;
++  background: var(--nav-bg-active);
++}
++.tabbar__tab:focus-visible {
++  outline: 2px solid var(--nav-focus);
++  outline-offset: -2px;
+ }
+ .tabbar__dot {
+   position: absolute;
+-  top: -3px;
+-  right: -5px;
+-  width: 11px;
+-  height: 11px;
++  top: -1px;
++  right: -3px;
++  width: 10px;
++  height: 10px;
+   border-radius: 50%;
+   background: var(--c-red);
+   border: 2px solid #fcfaf7;
+@@ -801,7 +820,7 @@
+ 
+ /* Tab bar: a visible press, where before only the selection changed. */
+ .tabbar__tab:active {
+-  background: rgba(60, 40, 20, 0.08);
++  background: var(--nav-press);
+ }
+ 
+ /* A CTA pill handed `disabled` must not look tappable. */
+diff -ruN '--exclude=node_modules' '--exclude=assets' '--exclude=test-fixtures' '--exclude=dist' pristine/src/styles/tokens.css pcview/src/styles/tokens.css
+--- pristine/src/styles/tokens.css	2026-11-12 23:57:02.476808450 +0500
++++ pcview/src/styles/tokens.css	2026-11-13 11:43:37.697148712 +0500
+@@ -148,9 +148,29 @@
+    * the gap beneath it and a little air above it); the cart pill and the
+    * scroll-to-top button sit just above it.
+    */
+-  --tabbar-h: 64px;
++  --tabbar-h: 68px; /* the bar's minimum height; it grows with a large system font */
+   --tabbar-gap: 10px;
+   --tabbar-inset: 14px;
+-  --tab-h: calc(var(--tabbar-h) + var(--tabbar-gap) + 8px);
++  --tab-h: calc(var(--tabbar-h) + var(--tabbar-gap) + 8px); /* redeclared on .has-tabs from the measured height */
++
++  /*
++   * Bottom navigation (components/nav/BottomNav.jsx). One item = a fixed icon row
++   * and a label row tall enough for Nastaliq, inside the bar's padding:
++   *   4 + (26 + 25) + 4 + 4 = 63 ≤ 68, so the selected pill and the descenders
++   * both stay inside the bar at the default font size.
++   */
++  --nav-pad: 4px;
++  --nav-item-pad-y: 4px;
++  --nav-icon: 24px;
++  --nav-icon-box: 26px;
++  --nav-label-fs: 12px;
++  --nav-label-lh: var(--lh-ur-ctrl);
++  --nav-bg: rgba(252, 250, 247, 0.92);
++  --nav-border: rgba(60, 40, 20, 0.1);
++  --nav-fg: #1c1814;
++  --nav-fg-active: #6b4824;
++  --nav-bg-active: #e5e0d9;
++  --nav-press: rgba(60, 40, 20, 0.08);
++  --nav-focus: #8a5a2b;
+   --pill-h: 58px;
+ }

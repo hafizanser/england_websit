@@ -1,0 +1,180 @@
+[
+  {
+    "id": "EO-01",
+    "name": "Splash / session restore",
+    "route": "(app start)",
+    "summary": "Restores the saved token and checks it; 401 → EO-02 with the session-expired notice.",
+    "endpoints": [
+      "GET /app/auth/me"
+    ]
+  },
+  {
+    "id": "EO-02",
+    "name": "Login",
+    "route": "(no token)",
+    "summary": "Username + password sign-in (admin-role accounts only).",
+    "endpoints": [
+      "POST /app/auth/login"
+    ]
+  },
+  {
+    "id": "EO-03",
+    "name": "Orders home (Today / Yesterday / Previous / All)",
+    "route": "/?tab=today|yesterday|previous|all&q=…",
+    "summary": "Header (refresh, settings gear with unread dot), search, bottom tab bar with server counts, order/invoice cards, infinite scroll, 60 s auto-refresh, ERP-offline notice.",
+    "endpoints": [
+      "GET /app/notifications",
+      "GET /app/orders"
+    ]
+  },
+  {
+    "id": "EO-04",
+    "name": "Filter sheet",
+    "route": "/ (bottom sheet)",
+    "summary": "Delivery-date quick chips and from/to, Builty, origin and status filters — all applied by the server.",
+    "endpoints": [
+      "GET /app/orders"
+    ]
+  },
+  {
+    "id": "EO-05",
+    "name": "Website order detail",
+    "route": "/orders/:id",
+    "summary": "Status band, customer, products, delivery, Builty tiles, ERP link section, note, history.",
+    "endpoints": [
+      "GET /app/orders/{id}",
+      "GET /app/orders/{id}/builty/{side}/image"
+    ]
+  },
+  {
+    "id": "EO-06",
+    "name": "ERP sale detail",
+    "route": "/erp-sales/:id",
+    "summary": "Same layout for an ERP invoice: England lines only, whole-invoice total flag, payment badge, ERP fields.",
+    "endpoints": [
+      "GET /app/erp-sales/{id}",
+      "GET /app/erp-sales/{id}/builty/{side}/image"
+    ]
+  },
+  {
+    "id": "EO-07",
+    "name": "Delivery edit sheet",
+    "route": "/orders/:id · /erp-sales/:id (bottom sheet)",
+    "summary": "Delivery date, Pandi and Adda; unsaved-changes guard.",
+    "endpoints": [
+      "PATCH /app/erp-sales/{id}/delivery",
+      "PATCH /app/orders/{id}/delivery"
+    ]
+  },
+  {
+    "id": "EO-08",
+    "name": "Builty viewer",
+    "route": "/orders/:id/builty · /erp-sales/:id/builty",
+    "summary": "Front/back photo, zoom, download, replace, WhatsApp share.",
+    "endpoints": [
+      "GET /app/erp-sales/{id}",
+      "GET /app/erp-sales/{id}/builty",
+      "GET /app/erp-sales/{id}/builty/{side}/image",
+      "GET /app/orders/{id}",
+      "GET /app/orders/{id}/builty",
+      "GET /app/orders/{id}/builty/{side}/image"
+    ]
+  },
+  {
+    "id": "EO-09",
+    "name": "Builty upload",
+    "route": "/orders/:id/builty/upload · /erp-sales/:id/builty/upload",
+    "summary": "Camera or gallery, front first then back, progress, retry.",
+    "endpoints": [
+      "GET /app/erp-sales/{id}",
+      "GET /app/orders/{id}",
+      "POST /app/erp-sales/{id}/builty/{side}",
+      "POST /app/orders/{id}/builty/{side}"
+    ]
+  },
+  {
+    "id": "EO-10",
+    "name": "ERP invoice link",
+    "route": "/orders/:id/erp-link",
+    "summary": "Search ERP invoices, confirm by typing the invoice number, link / unlink (website orders only).",
+    "endpoints": [
+      "DELETE /app/orders/{id}/erp-link",
+      "GET /app/orders/{id}/erp-link",
+      "POST /app/orders/{id}/erp-link"
+    ]
+  },
+  {
+    "id": "EO-11",
+    "name": "Settings",
+    "route": "/settings",
+    "summary": "Account, notifications (with unread badge), theme, logout.",
+    "endpoints": [
+      "GET /app/auth/me",
+      "GET /app/notifications",
+      "POST /app/auth/logout",
+      "POST /app/devices/unregister"
+    ]
+  },
+  {
+    "id": "EO-12",
+    "name": "My account",
+    "route": "/account",
+    "summary": "Username and role from the server, app version, England phones, server, logout.",
+    "endpoints": [
+      "GET /app/auth/me",
+      "POST /app/auth/logout",
+      "POST /app/devices/unregister"
+    ]
+  },
+  {
+    "id": "EO-13",
+    "name": "Notifications",
+    "route": "/notifications",
+    "summary": "Inbox, open target order, mark one / all read.",
+    "endpoints": [
+      "GET /app/notifications",
+      "POST /app/notifications/read-all",
+      "POST /app/notifications/{id}/read"
+    ]
+  },
+  {
+    "id": "EO-14",
+    "name": "Builty share sheet",
+    "route": "(sheet on EO-08)",
+    "summary": "Previews photos + order text, then the phone's share list (WhatsApp).",
+    "endpoints": [
+      "GET /app/erp-sales/{id}",
+      "GET /app/erp-sales/{id}/builty/{side}/image",
+      "GET /app/orders/{id}",
+      "GET /app/orders/{id}/builty/{side}/image"
+    ]
+  },
+  {
+    "id": "EO-15",
+    "name": "Dialogs & toasts",
+    "route": "(overlays)",
+    "summary": "Call confirm, logout confirm, ERP unlink confirm, unsaved changes, discard photo.",
+    "endpoints": [
+      "DELETE /app/orders/{id}/erp-link",
+      "POST /app/auth/logout"
+    ]
+  },
+  {
+    "id": "EO-16",
+    "name": "Push registration & push tap",
+    "route": "(background)",
+    "summary": "Registers the FCM token; a tapped push marks its inbox row read and opens its route.",
+    "endpoints": [
+      "POST /app/devices",
+      "POST /app/devices/unregister",
+      "POST /app/notifications/{id}/read"
+    ]
+  },
+  {
+    "id": "EO-17",
+    "name": "Camera capture restore",
+    "route": "(Android background)",
+    "summary": "If Android kills the app during the camera, the photo is reattached on EO-09 — no extra API.",
+    "endpoints": []
+  }
+]

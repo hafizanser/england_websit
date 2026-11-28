@@ -13,13 +13,21 @@ use Illuminate\Support\Facades\DB;
  * (fmcg_order_deliveries: delivery date, Pandi Name, Adda Name, Builty front/back images).
  * Prices are never part of what the staff app receives.
  *
- * "Effective date" = the delivery date when one is set, otherwise the day the order
- * was placed in the business timezone. placed_at is stored in UTC, so a business day
- * becomes a UTC range here; the same SQL then works on MySQL and on SQLite (tests).
+ * The four date lists follow the ORDER date only (18 Nov 2026) — 19 Nov 2026: Today / Yesterday / Previous (the
+ * previous calendar week, Monday–Sunday) / All; there is no Tomorrow tab (Urdu "کل" means both days):
+ * an ERP sale's invoice date (ERP sales.date → fmcg_erp_sales.sale_date, already a Pakistan business
+ * day), a website order's placement day in the business timezone. The delivery date the staff set
+ * never decides the list. placed_at is stored in UTC, so a business day becomes a UTC range here;
+ * the same SQL then works on MySQL and on SQLite (tests).
  */
 class OrderDeliveryRepo extends BaseRepo
 {
-    public const TABS = ['today', 'tomorrow', 'previous', 'all'];
+    public const TABS = ['today', 'yesterday', 'previous', 'all'];
+    /**
+     * Still answered (and counted) for staff app builds up to 1.7.0, which ask for it by name: without it an older
+     * app would get Today's orders under its "کل" tab. Not one of the app's tabs any more.
+     */
+    public const LEGACY_TABS = ['tomorrow'];
 
     private CarbonImmutable $today; // business-day midnight, in the business timezone
 
@@ -34,35 +42,49 @@ class OrderDeliveryRepo extends BaseRepo
         return $this->today->toDateString();
     }
 
-    /** One business day as [date, utcStart, utcEnd). */
-    private function day(int $offset): array
+    /**
+     * The business-day range of a date list as [firstDate, dayAfterLastDate) in the business timezone, or null
+     * for All. Previous = the previous calendar week, Monday 00:00 to Sunday 24:00 in Pakistan time.
+     */
+    public function range(string $tab): ?array
     {
-        $start = $this->today->addDays($offset);
-        return [
-            $start->toDateString(),
-            $start->utc()->format('Y-m-d H:i:s'),
-            $start->addDay()->utc()->format('Y-m-d H:i:s'),
-        ];
+        $monday = $this->today->startOfWeek(CarbonImmutable::MONDAY);
+        return match ($tab) {
+            'today' => [$this->today, $this->today->addDay()],
+            'yesterday' => [$this->today->subDay(), $this->today],
+            'previous' => [$monday->subWeek(), $monday],
+            'tomorrow' => [$this->today->addDay(), $this->today->addDays(2)],
+            default => null,
+        };
+    }
+
+    /** Each tab's date range for the app (inclusive first and last business day), so it never uses the phone's clock. */
+    public function ranges(): array
+    {
+        $out = [];
+        foreach (array_merge(self::TABS, self::LEGACY_TABS) as $t) {
+            $r = $this->range($t);
+            $out[$t] = $r ? ['from' => $r[0]->toDateString(), 'to' => $r[1]->subDay()->toDateString()] : null;
+        }
+        return $out;
     }
 
     /**
-     * SQL + bindings for "effective date is in this tab", over the combined list `x`.
-     * Website orders fall back to the business day they were placed (placed_at is UTC);
-     * ERP sales fall back to their invoice date (already a business day).
+     * SQL + bindings for "the order date is in this tab", over the combined list `x`.
+     * ERP sales: their invoice date (base_date = fmcg_erp_sales.sale_date, a Pakistan business day).
+     * Website orders: the Pakistan business day they were placed (placed_at is UTC → a UTC range).
+     * Delivery date is deliberately not used (18 Nov 2026). Today, Yesterday and Previous never overlap (Previous
+     * ends the Sunday before this week); All has no date condition at all.
      */
     private function tabWhere(string $tab): array
     {
-        if ($tab === 'today' || $tab === 'tomorrow') {
-            [$date, $from, $to] = $this->day($tab === 'today' ? 0 : 1);
-            return ["(x.delivery_date = ? OR (x.delivery_date IS NULL AND ((x.kind = 'website' AND x.placed_at >= ? AND x.placed_at < ?) OR (x.kind = 'erp' AND x.base_date = ?))))",
-                [$date, $from, $to, $date]];
+        $r = $this->range($tab);
+        if (!$r) {
+            return ['1=1', []];
         }
-        if ($tab === 'previous') {
-            [$date, $from] = $this->day(0);
-            return ["(x.delivery_date < ? OR (x.delivery_date IS NULL AND ((x.kind = 'website' AND x.placed_at < ?) OR (x.kind = 'erp' AND x.base_date < ?))))",
-                [$date, $from, $date]];
-        }
-        return ['1=1', []];
+        [$start, $end] = $r;
+        return ["((x.kind = 'website' AND x.placed_at >= ? AND x.placed_at < ?) OR (x.kind = 'erp' AND x.base_date >= ? AND x.base_date < ?))",
+            [$start->utc()->format('Y-m-d H:i:s'), $end->utc()->format('Y-m-d H:i:s'), $start->toDateString(), $end->toDateString()]];
     }
 
     /** Search, status, slip and date-range filters shared by the list and its counts. */
@@ -95,14 +117,15 @@ class OrderDeliveryRepo extends BaseRepo
             $sql[] = 'x.status = ?';
             $b[] = $status;
         }
-        // Builty filter: "uploaded" = both front and back saved; "pending" = one or both missing.
+        // Builty filter (Front required, Back optional — 18 Nov 2026): "uploaded" = the front is saved (back or not);
+        // "pending" = no front yet; "partial" = only a back saved, the required front still missing.
         $slip = (string) ($f['builty'] ?? $f['slip'] ?? '');
         if ($slip === 'uploaded' || $slip === 'complete') {
-            $sql[] = '(x.slip_path IS NOT NULL AND x.builty_back_path IS NOT NULL)';
+            $sql[] = '(x.slip_path IS NOT NULL)';
         } elseif ($slip === 'pending') {
-            $sql[] = '(x.slip_path IS NULL OR x.builty_back_path IS NULL)';
+            $sql[] = '(x.slip_path IS NULL)';
         } elseif ($slip === 'partial') {
-            $sql[] = '((x.slip_path IS NULL) <> (x.builty_back_path IS NULL))';
+            $sql[] = '(x.slip_path IS NULL AND x.builty_back_path IS NOT NULL)';
         }
         foreach (['from' => '>=', 'to' => '<='] as $key => $op) {
             $v = (string) ($f[$key] ?? '');
@@ -146,22 +169,22 @@ class OrderDeliveryRepo extends BaseRepo
     /** Paginated list for one tab, plus the count of every tab under the same filters. */
     public function paginate(string $tab, array $filters, int $page, int $perPage): array
     {
-        $tab = in_array($tab, self::TABS, true) ? $tab : 'today';
+        $tab = in_array($tab, array_merge(self::TABS, self::LEGACY_TABS), true) ? $tab : 'today';
         $perPage = max(5, min(50, $perPage));
         $page = max(1, $page);
         [$fSql, $fB] = $this->filterWhere($filters);
 
         $counts = [];
-        foreach (self::TABS as $t) {
+        foreach (array_merge(self::TABS, self::LEGACY_TABS) as $t) {
             [$tSql, $tB] = $this->tabWhere($t);
             $counts[$t] = (int) $this->scalar('SELECT COUNT(*)' . self::FROM . "WHERE {$tSql} AND {$fSql}", array_merge($tB, $fB));
         }
 
         [$tSql, $tB] = $this->tabWhere($tab);
-        // Previous: most recent day first; the other tabs: newest first. ERP sales use their
+        // Previous: most recent order day first; the other tabs: newest first. ERP sales use their
         // invoice date as the day; website orders the UTC day they were placed (as before).
         $order = $tab === 'previous'
-            ? "COALESCE(x.delivery_date, x.base_date, DATE(x.placed_at)) DESC, x.placed_at DESC, x.id DESC"
+            ? "COALESCE(x.base_date, DATE(x.placed_at)) DESC, x.placed_at DESC, x.id DESC"
             : "COALESCE(x.placed_at, x.base_date) DESC, x.id DESC";
         $rows = $this->select(
             'SELECT ' . self::COLS . self::FROM . "WHERE {$tSql} AND {$fSql} ORDER BY {$order} LIMIT {$perPage} OFFSET " . (($page - 1) * $perPage),
@@ -183,6 +206,7 @@ class OrderDeliveryRepo extends BaseRepo
                 'has_more' => $page * $perPage < $total,
                 'today' => $this->businessToday(),
                 'timezone' => (string) config('fmcg.business_timezone'),
+                'ranges' => $this->ranges(),
             ],
             'counts' => $counts,
         ];
@@ -249,7 +273,8 @@ class OrderDeliveryRepo extends BaseRepo
             'placed_at' => $this->iso($placed),
             'order_date' => $orderDate,
             'delivery_date' => $r['delivery_date'] ?: null,
-            'effective_date' => $r['delivery_date'] ?: $orderDate,
+            // The day that decides the list (Today / Tomorrow / Previous): the order / invoice date.
+            'effective_date' => $orderDate,
             'customer' => [
                 'name' => (string) ($r['customer_name'] ?? ''),
                 'phone' => (string) ($r['customer_phone'] ?? ''),
@@ -272,7 +297,7 @@ class OrderDeliveryRepo extends BaseRepo
             'front' => ['uploaded' => $front, 'uploaded_at' => $this->iso($d['slip_uploaded_at'] ?? null)],
             'back' => ['uploaded' => $back, 'uploaded_at' => $this->iso($d['builty_back_uploaded_at'] ?? null)],
             'uploaded_count' => (int) $front + (int) $back,
-            'complete' => $front && $back,
+            'complete' => $front, // the front alone completes a Builty; the back is optional
         ];
     }
 
@@ -311,7 +336,7 @@ class OrderDeliveryRepo extends BaseRepo
             'placed_at' => $this->iso($placed),
             'order_date' => $orderDate,
             'delivery_date' => $d['delivery_date'] ?? null,
-            'effective_date' => ($d['delivery_date'] ?? null) ?: $orderDate,
+            'effective_date' => $orderDate, // the list's day: the order date, never the delivery date
             'today' => $this->businessToday(),
             'total' => round((float) ($o['total'] ?? 0), 2),
             'total_scope' => 'order',
@@ -327,6 +352,8 @@ class OrderDeliveryRepo extends BaseRepo
             'pandi_name' => ($d['pandi_name'] ?? null) ?: null,
             'adda_name' => ($d['adda_name'] ?? null) ?: null,
             'builty' => $this->builtyInfo($id, $d),
+            // The ERP invoice this order is linked to by staff (null = not linked; its photos stay here only).
+            'erp_link' => (new OrderErpLinkRepo())->status($id),
             'history' => array_map(fn ($h) => ['status' => $h['status'], 'note' => $h['note'], 'at' => $this->iso($h['created_at'])], $this->select(
                 'SELECT status, note, created_at FROM fmcg_order_status_history WHERE order_id = ? ORDER BY id ASC', [$id]
             )),
@@ -369,11 +396,13 @@ class OrderDeliveryRepo extends BaseRepo
                 'size' => (int) $d[$col['size']],
                 'width' => (int) $d[$col['width']],
                 'height' => (int) $d[$col['height']],
+                // The image's fingerprint (integrity / diagnostics; duplicates are allowed).
+                'sha256' => (string) ($d[$col['sha256']] ?? ''),
                 'uploaded_at' => $this->iso($d[$col['uploaded_at']] ?? null),
             ];
         }
         $count = (int) $sides['front']['uploaded'] + (int) $sides['back']['uploaded'];
-        return $sides + ['uploaded_count' => $count, 'complete' => $count === 2];
+        return $sides + ['uploaded_count' => $count, 'complete' => $sides['front']['uploaded']];
     }
 
     /** Create or update the order's delivery row with only the given columns. */

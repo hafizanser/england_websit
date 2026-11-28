@@ -1,0 +1,45 @@
+Screen ID,Screen Name,Navigation Route,API Endpoint,Method,Authentication,UI Actions,Response Data,Ref
+EO-01,Splash / session restore,(app start),/app/auth/me,GET,Bearer app token,App start (automatic),user,A03
+EO-02,Login,(no token),/app/auth/login,POST,None,Sign in button,"token, user",A01
+EO-03,Orders home (Today / Yesterday / Previous / All),/?tab=today|yesterday|previous|all&q=…,/app/orders,GET,Bearer app token,"Open screen, switch tab, search, refresh, 60 s auto-refresh, scroll for more","orders, meta, counts, sources",A04
+EO-03,Orders home (Today / Yesterday / Previous / All),/?tab=today|yesterday|previous|all&q=…,/app/notifications,GET,Bearer app token,Background poll every 60 s (gear dot),"notifications, unread",A18
+EO-04,Filter sheet,/ (bottom sheet),/app/orders,GET,Bearer app token,Apply filters,"orders, meta, counts, sources",A04
+EO-05,Website order detail,/orders/:id,/app/orders/{id},GET,Bearer app token,Open card / notification / push,order,A05
+EO-05,Website order detail,/orders/:id,/app/orders/{id}/builty/{side}/image,GET,Signed URL (no header),Builty thumbnails load,image bytes,A13
+EO-06,ERP sale detail,/erp-sales/:id,/app/erp-sales/{id},GET,Bearer app token,Open ERP card / notification / push,order,A06
+EO-06,ERP sale detail,/erp-sales/:id,/app/erp-sales/{id}/builty/{side}/image,GET,Signed URL (no header),Builty thumbnails load,image bytes,A14
+EO-07,Delivery edit sheet,/orders/:id · /erp-sales/:id (bottom sheet),/app/orders/{id}/delivery,PATCH,Bearer app token,Save (website order),order,A07
+EO-07,Delivery edit sheet,/orders/:id · /erp-sales/:id (bottom sheet),/app/erp-sales/{id}/delivery,PATCH,Bearer app token,Save (ERP sale),order,A08
+EO-08,Builty viewer,/orders/:id/builty · /erp-sales/:id/builty,/app/orders/{id},GET,Bearer app token,Share text details,order,A05
+EO-08,Builty viewer,/orders/:id/builty · /erp-sales/:id/builty,/app/erp-sales/{id},GET,Bearer app token,Share text details,order,A06
+EO-08,Builty viewer,/orders/:id/builty · /erp-sales/:id/builty,/app/orders/{id}/builty,GET,Bearer app token,Open viewer (website),"origin, order_id, order_code, builty",A09
+EO-08,Builty viewer,/orders/:id/builty · /erp-sales/:id/builty,/app/erp-sales/{id}/builty,GET,Bearer app token,Open viewer (ERP),"origin, order_id, order_code, builty",A10
+EO-08,Builty viewer,/orders/:id/builty · /erp-sales/:id/builty,/app/orders/{id}/builty/{side}/image,GET,Signed URL (no header),"Show photo, download",image bytes,A13
+EO-08,Builty viewer,/orders/:id/builty · /erp-sales/:id/builty,/app/erp-sales/{id}/builty/{side}/image,GET,Signed URL (no header),"Show photo, download",image bytes,A14
+EO-09,Builty upload,/orders/:id/builty/upload · /erp-sales/:id/builty/upload,/app/orders/{id},GET,Bearer app token,Open upload (website),order,A05
+EO-09,Builty upload,/orders/:id/builty/upload · /erp-sales/:id/builty/upload,/app/erp-sales/{id},GET,Bearer app token,Open upload (ERP),order,A06
+EO-09,Builty upload,/orders/:id/builty/upload · /erp-sales/:id/builty/upload,/app/orders/{id}/builty/{side},POST,Bearer app token,"Save photos (front, then back)","origin, order_id, order_code, side, builty",A11
+EO-09,Builty upload,/orders/:id/builty/upload · /erp-sales/:id/builty/upload,/app/erp-sales/{id}/builty/{side},POST,Bearer app token,"Save photos (front, then back)","origin, order_id, order_code, side, builty",A12
+EO-10,ERP invoice link,/orders/:id/erp-link,/app/orders/{id}/erp-link,GET,Bearer app token,"Open screen, search candidates","order_id, order_code, erp_link, candidates",A15
+EO-10,ERP invoice link,/orders/:id/erp-link,/app/orders/{id}/erp-link,POST,Bearer app token,Link (after typing the invoice number),"order_id, order_code, erp_link",A16
+EO-10,ERP invoice link,/orders/:id/erp-link,/app/orders/{id}/erp-link,DELETE,Bearer app token,Unlink (after confirm),"order_id, order_code, erp_link, unlinked_invoice_no, sent_to_erp",A17
+EO-11,Settings,/settings,/app/auth/me,GET,Bearer app token,User shown (from launch),user,A03
+EO-11,Settings,/settings,/app/auth/logout,POST,Bearer app token (optional),Logout (after confirm),logged_out,A02
+EO-11,Settings,/settings,/app/notifications,GET,Bearer app token,Unread badge,"notifications, unread",A18
+EO-11,Settings,/settings,/app/devices/unregister,POST,Bearer app token,"Logout, when push was registered",removed,A22
+EO-12,My account,/account,/app/auth/me,GET,Bearer app token,Username/role shown (from launch),user,A03
+EO-12,My account,/account,/app/auth/logout,POST,Bearer app token (optional),Logout (after confirm),logged_out,A02
+EO-12,My account,/account,/app/devices/unregister,POST,Bearer app token,"Logout, when push was registered",removed,A22
+EO-13,Notifications,/notifications,/app/notifications,GET,Bearer app token,"Open screen, refresh","notifications, unread",A18
+EO-13,Notifications,/notifications,/app/notifications/{id}/read,POST,Bearer app token,Open an unread row,notification,A19
+EO-13,Notifications,/notifications,/app/notifications/read-all,POST,Bearer app token,Mark all read,marked,A20
+EO-14,Builty share sheet,(sheet on EO-08),/app/orders/{id},GET,Bearer app token,Share text (already loaded),order,A05
+EO-14,Builty share sheet,(sheet on EO-08),/app/erp-sales/{id},GET,Bearer app token,Share text (already loaded),order,A06
+EO-14,Builty share sheet,(sheet on EO-08),/app/orders/{id}/builty/{side}/image,GET,Signed URL (no header),Send to WhatsApp,image bytes,A13
+EO-14,Builty share sheet,(sheet on EO-08),/app/erp-sales/{id}/builty/{side}/image,GET,Signed URL (no header),Send to WhatsApp,image bytes,A14
+EO-15,Dialogs & toasts,(overlays),/app/auth/logout,POST,Bearer app token (optional),Logout confirm → OK,logged_out,A02
+EO-15,Dialogs & toasts,(overlays),/app/orders/{id}/erp-link,DELETE,Bearer app token,Unlink confirm → OK,"order_id, order_code, erp_link, unlinked_invoice_no, sent_to_erp",A17
+EO-16,Push registration & push tap,(background),/app/notifications/{id}/read,POST,Bearer app token,Push tapped,notification,A19
+EO-16,Push registration & push tap,(background),/app/devices,POST,Bearer app token,After sign-in / token refresh (automatic),device,A21
+EO-16,Push registration & push tap,(background),/app/devices/unregister,POST,Bearer app token,Logout,removed,A22
+EO-17,Camera capture restore,(Android background),— (no API),—,—,On restart: navigate list → detail → EO-09 and reattach the photo,—,—

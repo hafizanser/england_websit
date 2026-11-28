@@ -1,0 +1,218 @@
+/* ============================================================
+   England Orders — design system v2 (layout shell + components).
+   Loaded last: it is the single source for the shell every screen shares.
+
+   Shell rules (the tab-layout fix depends on these):
+   - The page can never be wider than the screen (overflow-x: clip on html/body).
+   - One header height on every screen: a fixed 58px title row under the status bar.
+   - The Orders header (title, search, list tabs) is ONE sticky block: switching lists
+     never moves it, and it never scrolls away.
+   - The bottom navigation is fixed, rendered into <body>, identical on every top-level screen.
+   - No horizontal transforms in page or list transitions (opacity only).
+   ============================================================ */
+
+html, body { overflow-x: clip; max-width: 100%; }
+.screen { width: 100%; }
+.route--nav .content, .route--nav .content--list { padding-bottom: calc(var(--nav-h) + var(--safe-bottom) + 28px); }
+
+/* ---------- header ---------- */
+.appbar {
+  position: sticky; top: 0; z-index: 30;
+  padding: var(--safe-top) var(--gutter) 0;
+  color: #fff;
+  background: var(--c-header);
+  border-radius: 0;
+  box-shadow: none;
+  border-bottom: 1px solid var(--c-header-line);
+}
+.appbar__row { height: var(--bar-h); min-height: var(--bar-h); gap: 8px; }
+.appbar__titles { display: flex; flex-direction: column; justify-content: center; }
+.appbar__title { font-size: 17px; line-height: 1.85; font-weight: 700; color: #fff; }
+.appbar__sub { font-size: 12px; line-height: 1.75; margin-top: -2px; color: var(--on-header-2); opacity: 1; }
+.appbar__sub .num { font-size: 12.5px; }
+.appbar__mark { flex: none; width: 36px; height: 36px; display: grid; place-items: center; border-radius: 10px; background: #fff; overflow: hidden; }
+.appbar__mark img { width: 32px; height: auto; }
+.appbar__icon { width: 40px; height: 40px; border-radius: 12px; color: #fff; background: transparent; border: 0; }
+.appbar__icon:active { background: rgba(255, 255, 255, 0.12); }
+.appbar__btn { width: 40px; height: 40px; border-radius: 12px; color: #fff; background: rgba(255, 255, 255, 0.10); box-shadow: none; }
+:root[data-theme='dark'] .appbar__btn { color: #fff; background: rgba(255, 255, 255, 0.10); }
+.sharebtn { height: 36px; border-radius: 10px; box-shadow: none; font-size: 13.5px; }
+
+/* ---------- Orders: one sticky header block ---------- */
+.shelltop { position: sticky; top: 0; z-index: 30; background: var(--c-surface); box-shadow: 0 1px 0 var(--c-border), 0 6px 16px -12px rgba(30, 20, 8, 0.25); }
+.shelltop > .appbar { position: static; border-bottom: 0; padding-bottom: 10px; }
+.searchrow { margin-top: 2px; gap: 8px; }
+.searchbox { height: 44px; border-radius: 12px; box-shadow: none; background: #fff; }
+.searchbox:focus-within { box-shadow: 0 0 0 3px rgba(195, 146, 63, 0.45); }
+:root[data-theme='dark'] .searchbox { background: #2a2219; }
+.filterbtn { height: 44px; border-radius: 12px; background: rgba(255, 255, 255, 0.08); border: 1px solid rgba(255, 255, 255, 0.18); font-size: 14px; }
+.filterbtn__dot { border-color: var(--c-header); }
+
+/* The four order lists: an underline tab strip, part of the sticky block. */
+.segbar { position: static; padding: 0 calc(var(--gutter) - 6px); background: var(--c-surface); box-shadow: none; }
+:root[data-theme='dark'] .segbar { box-shadow: none; }
+.seg { padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+.seg__thumb { top: auto; bottom: 0; right: 0; height: 3px; width: calc(100% / var(--seg-n)); border-radius: 3px 3px 0 0;
+  background: var(--c-primary); box-shadow: none; transform: translateX(calc(-100% * var(--seg-i))); }
+.seg__tab { min-height: 48px; border-radius: 0; color: var(--c-ink-3); gap: 6px; padding: 0 4px; }
+.seg__tab:active { transform: none; background: var(--c-surface-2); }
+.seg__tab.is-active { color: var(--c-primary-strong); }
+:root[data-theme='dark'] .seg__tab.is-active { color: var(--c-primary); }
+.seg__label { font-size: 14px; font-weight: 600; }
+.seg__tab.is-active .seg__label { font-weight: 800; }
+.seg__count { height: 19px; min-width: 20px; padding: 0 5px; border-radius: 6px; color: var(--c-ink-2); background: var(--c-surface-2); }
+.seg__count .num { font-size: 11px; }
+.seg__tab.is-active .seg__count { color: #fff; background: var(--c-primary); }
+:root[data-theme='dark'] .seg__tab.is-active .seg__count { color: #1b140c; background: var(--c-primary); }
+.seg__count.is-zero { color: var(--c-ink-3); background: transparent; }
+
+/* List heading: which list, which day, how many. Same height for every tab. */
+.listhead { margin: 14px var(--gutter) 0; padding: 0; min-height: 58px; }
+.listhead__title { font-size: 17px; line-height: 1.9; gap: 8px; }
+.listhead__sub { font-size: 12.5px; color: var(--c-ink-3); }
+.listhead__count { height: 32px; padding: 0 12px; border-radius: 10px; background: var(--c-surface); border: 1px solid var(--c-border); color: var(--c-ink); }
+.listhead__count .num { font-size: 15px; }
+.listhead__count span:last-child { color: var(--c-ink-3); font-weight: 600; }
+/* The list keeps a floor so a short or empty list never collapses the page under the header. */
+.content--list { min-height: calc(100vh - 160px); }
+.olist { animation: list-in 0.18s ease both; }
+@keyframes list-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* ---------- order card ---------- */
+.olist { gap: 10px; padding-top: 10px; }
+.ocard { padding: 14px; border-radius: var(--r-card); border: 1px solid var(--c-card-line); box-shadow: var(--sh-card); }
+.ocard:active { transform: none; background: #fdfcfa; border-color: var(--c-primary-line); }
+:root[data-theme='dark'] .ocard:active { background: var(--c-surface-2); }
+.ocard__top { padding-bottom: 10px; row-gap: 2px; }
+.ocard__name { font-size: 17px; font-weight: 700; }
+.ocard__name.lat-data { font-size: 16px; }
+.ocard__id { height: 28px; padding: 0 8px; border-radius: 8px; background: var(--c-surface-2); border: 0; gap: 5px; }
+.ocard__id .num { font-size: 13.5px; color: var(--c-ink); }
+.ocard__id .ocard__key { color: var(--c-ink-3); }
+.ocard__city { font-size: 13px; font-weight: 600; color: var(--c-ink-2); height: 24px; }
+.ocard__city .ic { color: var(--c-ink-3); }
+.ocard__sec { padding: 10px 0; }
+.ocard__label { font-size: 12.5px; color: var(--c-ink-3); margin-bottom: 4px; }
+.ocard__label .ic { color: var(--c-ink-3); }
+.ocard__items { background: none; padding: 0; border-radius: 0; }
+.ocard__items li { min-height: 38px; padding: 4px 0; }
+.ocard__items li + li { border-top: 1px solid var(--c-card-line-soft); }
+.ocard__item { font-size: 14px; font-weight: 600; }
+.ocard__qty { height: 26px; min-height: 26px; padding: 0 9px; border-radius: 8px; border: 0; background: var(--c-primary-soft); color: var(--c-primary-strong); }
+.ocard__qty .num { font-size: 13px; }
+.ocard__info > div { min-height: 30px; }
+.ocard__info dt { font-size: 13px; color: var(--c-ink-3); }
+.ocard__info dt .ic { color: var(--c-ink-3); }
+.ocard__info dd { font-size: 14px; font-weight: 600; }
+.ocard > .bbtn { margin-top: 4px; }
+
+/* ---------- builty action: quiet, coloured by state ---------- */
+.bbtn { min-height: 46px; border-radius: 12px; font-size: 14.5px; font-weight: 700; box-shadow: none; filter: none; }
+.bbtn:active { transform: none; filter: brightness(0.97); }
+.bbtn--todo { color: #fff; background: var(--c-primary); box-shadow: none; }
+.bbtn--done { color: var(--c-success); background: var(--c-success-soft); box-shadow: none; }
+.bbtn--done .bbtn__ic { color: var(--c-success); }
+.bbtn--partial { color: #8a4f00; background: var(--c-warn-soft); border: 1px solid var(--c-warn-line); font-size: 14px; }
+:root[data-theme='dark'] .bbtn--todo { color: #1b140c; }
+
+/* ---------- buttons ---------- */
+.btn { min-height: 48px; border-radius: 12px; font-size: 15px; }
+.btn--primary { background: var(--c-primary); box-shadow: none; }
+.btn--primary:disabled { background: var(--c-disabled); }
+.btn--ghost { border-width: 1px; }
+.btn--call { background: var(--c-success); box-shadow: none; }
+.chip-btn { height: 34px; border-radius: 10px; }
+.chip { height: 32px; border-radius: 10px; font-size: 13px; background: var(--c-surface); }
+
+/* ---------- cards on detail / account / builty screens ---------- */
+.dcard, .od-card, .od-hero { border-radius: var(--r-card); box-shadow: var(--sh-card); border: 1px solid var(--c-card-line); }
+.od-hero::before { height: 3px; }
+.od-head__ic { border-radius: 8px; }
+.content--detail { padding-top: 12px; gap: 10px; }
+
+/* ---------- states ---------- */
+.empty { margin: 36px var(--gutter); padding: 20px; }
+.empty__icon { width: 64px; height: 64px; border-radius: 18px; box-shadow: none; }
+.empty h3 { font-size: 16.5px; }
+.empty p { font-size: 13.5px; color: var(--c-ink-3); }
+.notice { border-radius: 12px; font-size: 13px; }
+.ocard--skeleton { box-shadow: none; }
+
+/* ---------- bottom navigation (top-level screens) ---------- */
+.mainnav-wrap { padding-bottom: var(--safe-bottom); background: var(--c-surface); border-top: 1px solid var(--c-border); }
+.mainnav { max-width: 720px; height: var(--nav-h); margin: 0 auto; display: grid; grid-template-columns: repeat(var(--nav-n), minmax(0, 1fr)); }
+.mainnav__item { min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; color: var(--c-ink-3); }
+.mainnav__icon { position: relative; width: 56px; height: 30px; display: grid; place-items: center; border-radius: 15px; transition: background 0.18s ease, color 0.18s ease; }
+.mainnav__label { font-size: 12px; font-weight: 600; line-height: 1.7; white-space: nowrap; }
+.mainnav__item.is-active { color: var(--c-primary-strong); }
+:root[data-theme='dark'] .mainnav__item.is-active { color: var(--c-primary); }
+.mainnav__item.is-active .mainnav__icon { background: var(--c-primary-soft); }
+.mainnav__item.is-active .mainnav__label { font-weight: 800; }
+.mainnav__badge { position: absolute; top: -2px; left: 6px; min-width: 18px; height: 18px; padding: 0 4px; display: grid; place-items: center;
+  border-radius: 9px; color: #fff; background: var(--c-danger); border: 2px solid var(--c-surface); }
+.mainnav__badge .num { font-size: 10px; font-weight: 800; line-height: 1; }
+
+/* ---------- login & splash ---------- */
+.login__logo, .profile__badge, .splash__logo { box-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 0 0 1px var(--c-border); }
+
+@media (max-width: 360px) {
+  .seg__label { font-size: 13px; }
+  .mainnav__label { font-size: 11.5px; }
+}
+
+/* Card heading: the name keeps at least half the width and wraps between words only;
+   the number chip stays compact (the ERP / website badge sits on the city line). */
+.ocard__top { grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: 'name id' 'city city'; }
+.ocard__city { justify-self: end; min-width: 0; max-width: 100%; }
+.ocard__name { overflow-wrap: break-word; word-break: normal; hyphens: none; }
+.ocard__city { max-width: none; gap: 4px; }
+.ocard__city .origin { margin-inline-end: 4px; }
+.ocard__city > :last-child { max-width: 110px; }
+
+/* Bottom sheets: footer buttons stay on one line on narrow phones. */
+.sheet__foot { grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); padding-bottom: calc(14px + var(--safe-bottom)); }
+.sheet__foot .btn { white-space: nowrap; padding-inline: 10px; font-size: 14.5px; }
+.sheet { border-radius: 20px 20px 0 0; }
+.choice { border-radius: 10px; }
+
+/* ── Order list tabs, 19 Nov 2026: five lists (آج · گزشتہ کل · آنے والا کل · پچھلے · تمام), each tab as wide as
+   its label so no label is ever cut, scrolling sideways on narrow phones; the active tab is underlined. ── */
+.seg--scroll { display: flex; gap: 2px; overflow-x: auto; overscroll-behavior-x: contain; scroll-snap-type: x proximity;
+  scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+.seg--scroll::-webkit-scrollbar { display: none; }
+.seg--scroll .seg__tab { flex: 0 0 auto; min-width: 64px; min-height: 50px; padding: 0 14px; scroll-snap-align: center; }
+.seg--scroll .seg__tab::after { content: ''; position: absolute; inset: auto 10px 0; height: 3px; border-radius: 3px 3px 0 0;
+  background: var(--c-primary); transform: scaleX(0); transition: transform 0.18s ease; }
+.seg--scroll .seg__tab.is-active::after { transform: scaleX(1); }
+.seg--scroll .seg__label { overflow: visible; text-overflow: clip; font-size: 14.5px; }
+.seg--scroll .seg__count { margin-inline-start: 2px; }
+@media (max-width: 360px) { .seg--scroll .seg__tab { padding: 0 10px; min-width: 56px; } .seg--scroll .seg__label { font-size: 13.5px; } }
+/* A soft fade at the strip's far (left, RTL) edge shows there are more lists to scroll to on narrow phones. */
+.segbar:has(.seg--scroll) { position: relative; }
+.segbar:has(.seg--scroll)::after { content: ''; position: absolute; top: 0; bottom: 3px; left: 0; width: 28px; pointer-events: none;
+  background: linear-gradient(to right, var(--c-surface), transparent); }
+/* Home top bar (19 Nov 2026): brand name "England Waly" and the phone numbers, as on the England Waly invoices. */
+.appbar__tel { font-family: 'Manrope Variable', system-ui, sans-serif; font-size: 12px; font-weight: 600; letter-spacing: 0; unicode-bidi: isolate; }
+.appbar--home .appbar__title { font-family: 'Manrope Variable', system-ui, sans-serif; letter-spacing: 0.2px; }
+.appbar--home .appbar__sub { text-overflow: clip; }
+@media (max-width: 390px) { .appbar__tel { font-size: 11px; } }
+@media (max-width: 350px) { .appbar__tel { font-size: 10px; } }
+
+/* ── Top bar stability (19 Nov 2026). The bar is a column-flex child of .screen: it must never be shrunk by the
+   flex layout, and its row grows with its content instead of clipping it (a fixed row height let a taller title
+   or phone line spill onto the search row). Pressing a bar button gives colour feedback, not a scale-down. ── */
+.screen > .appbar, .screen > .shelltop { flex-shrink: 0; }
+.appbar__row { height: auto; min-height: var(--bar-h); }
+.appbar__btn:active, .appbar__icon:active { transform: none; }
+.pagehead { margin-bottom: 4px; min-height: 0; }
+.appbar__tel .nowrap { white-space: nowrap; }
+@media (max-width: 350px) { .appbar--home .appbar__sub { white-space: normal; overflow: visible; line-height: 1.5; } .appbar__tel { font-size: 11px; } }
+
+/* ── Bottom sheets / order filter (19 Nov 2026). The sheet fits the visible screen (dvh: Android's real
+   height with its bars) and only its middle part scrolls; title and Apply/Clear stay put. A scroll that reaches
+   the end of the sheet never passes to the page behind (the page is also pinned by lockPageScroll in ui.jsx),
+   and a drag on the dimmed backdrop, title or buttons scrolls nothing. */
+.sheet-wrap { overscroll-behavior: contain; touch-action: none; }
+.sheet { max-height: 90vh; max-height: calc(100dvh - var(--safe-top) - 12px); min-height: 0; overflow: hidden; }
+.sheet__grabber, .sheet__titlebar, .sheet__lead, .sheet__foot { flex-shrink: 0; }
+.sheet__body { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; touch-action: pan-y; }

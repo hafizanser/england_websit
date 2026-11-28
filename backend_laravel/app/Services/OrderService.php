@@ -98,6 +98,8 @@ class OrderService
         // Notify the admin of the new order. Best-effort and AFTER commit, so a
         // mail failure can never roll back or block a successfully placed order.
         $this->notifyAdmin($order);
+        // England Orders staff inbox (best-effort, after commit; StaffNotifications never throws).
+        app(StaffNotifications::class)->orderCreated($order);
 
         return $order;
     }

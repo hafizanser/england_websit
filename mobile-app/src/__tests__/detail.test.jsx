@@ -55,32 +55,49 @@ afterEach(() => { act(() => root.unmount()); host.remove(); Api.order.mockReset(
 const text = () => host.textContent.replace(/\s+/g, ' ');
 
 describe('ERP sale detail: mixed invoices', () => {
-  it('shows only England lines, says other lines were left out, and labels the total as the whole invoice', async () => {
+  it('shows only England lines and says other lines were left out — with no invoice amount', async () => {
     Api.order.mockResolvedValue({ order: erpSale(2) });
     await mount('/erp-sales/4', 'erp');
     expect(Api.order).toHaveBeenCalledWith('4', undefined, 'erp');
     expect([...host.querySelectorAll('.item__name')].map((n) => n.textContent)).toEqual(['England Today Razor']);
     expect(host.querySelector('[data-testid="other-lines"]').textContent).toContain('دوسری کمپنیوں کا 2 سامان');
-    expect(text()).toContain('پوری انوائس کی رقم');
-    expect(text()).not.toContain('کل رقم');
-    expect(host.querySelector('[data-testid="whole-invoice-total"]').textContent).toContain('صرف انگلینڈ کے سامان کی رقم ERP سے نہیں آتی');
+    expectNoPrices();
   });
 
-  it('an England-only invoice has no left-out note but still names the total as the invoice total', async () => {
+  it('an England-only invoice has no left-out note and no amount', async () => {
     Api.order.mockResolvedValue({ order: erpSale(0) });
     await mount('/erp-sales/4', 'erp');
     expect(host.querySelector('[data-testid="other-lines"]')).toBeNull();
-    expect(host.querySelector('[data-testid="whole-invoice-total"]')).toBeNull();
-    expect(text()).toContain('پوری انوائس کی رقم');
+    expectNoPrices();
   });
 
-  it('a website order keeps "کل رقم"', async () => {
+  it('a website order shows no total either', async () => {
     Api.order.mockResolvedValue({ order: webOrder });
     await mount('/orders/1');
-    expect(text()).toContain('کل رقم');
-    expect(text()).not.toContain('پوری انوائس کی رقم');
+    expectNoPrices();
+  });
+
+  it('keeps the ERP invoice details that are not prices (offline number, vehicle)', async () => {
+    Api.order.mockResolvedValue({ order: { ...erpSale(0), erp: { ...(erpSale(0).erp || {}), offline_no: 'OFF-9', vehicle: 'LES-1' } } });
+    await mount('/erp-sales/4', 'erp');
+    const card = host.querySelector('[data-testid="erp-invoice-details"]');
+    expect(card.textContent).toContain('OFF-9');
+    expect(card.textContent).toContain('LES-1');
+    expectNoPrices();
   });
 });
+
+/** No price, rate or total anywhere on the screen (the server may still send them). */
+function expectNoPrices() {
+  const t = text();
+  expect(t).not.toMatch(/Rs\.?\s?\d/);
+  expect(t).not.toMatch(/روپ/);
+  expect(t).not.toContain('رقم');
+  expect(t).not.toContain('ریٹ');
+  expect(t).not.toContain('قیمت');
+  expect(t).not.toMatch(/40,?100|5,000/);
+  expect(host.querySelector('.od-amount')).toBeNull();
+}
 
 describe('ERP sale detail: product units', () => {
   it('shows an ERP line in the unit it was sold in (1 Carton), not its piece total', async () => {
@@ -119,13 +136,26 @@ describe('Order detail: when is this order from, and where did it come from', ()
     expect(chips()).toEqual(['آج کا آرڈر', 'آج کا آرڈر']);
   });
 
-  it('tomorrow: a delivery date of tomorrow puts it in the Tomorrow tab → "کل کا آرڈر"', async () => {
+  it('a delivery date of tomorrow does NOT move the order: still "آج کا آرڈر" by its order date (18 Nov 2026)', async () => {
+    // Even an older server that still sends effective_date = delivery date: the app goes by order_date.
     Api.order.mockResolvedValue({ order: { ...base, delivery_date: '2026-11-11', effective_date: '2026-11-11' } });
     await mount('/orders/24');
-    expect(chip()).toBe('کل کا آرڈر');
-    // the order date itself stays the real one; the delivery move is spelled out
+    expect(chip()).toBe('آج کا آرڈر');
     expect(text()).toContain('10 نومبر 2026');
-    expect(host.querySelector('[data-testid="moved-delivery"]').textContent).toContain('کل');
+    // the delivery date itself is still shown (ڈیلیوری section)
+    expect(host.querySelector('[data-testid="delivery-section"]').textContent).toContain('کل');
+  });
+
+  it('tomorrow: an invoice dated tomorrow with no delivery date → "آنے والے کل کا آرڈر"', async () => {
+    Api.order.mockResolvedValue({ order: { ...base, order_date: '2026-11-11', effective_date: '2026-11-11', delivery_date: null } });
+    await mount('/orders/24');
+    expect(chip()).toBe('آنے والے کل کا آرڈر');
+  });
+
+  it('yesterday: an invoice dated the day before → "گزشتہ کل کا آرڈر" (19 Nov 2026)', async () => {
+    Api.order.mockResolvedValue({ order: { ...base, order_date: '2026-11-09', effective_date: '2026-11-09', delivery_date: null } });
+    await mount('/orders/24');
+    expect(chip()).toBe('گزشتہ کل کا آرڈر');
   });
 
   it('previous: an older order → "پرانا آرڈر"', async () => {
@@ -143,21 +173,19 @@ describe('Order detail: when is this order from, and where did it come from', ()
     expect(host.querySelector('[data-testid="order-time"]').textContent).toContain('1:30 صبح');
   });
 
-  it.each([
-    ['website', 'انگلینڈ ویب سائٹ'],
-    ['admin', 'ڈیش بورڈ'],
-    ['', 'ذریعہ دستیاب نہیں'],
-    ['something-new', 'ذریعہ دستیاب نہیں'],
-  ])('source "%s" is shown as "%s"', async (source, label) => {
-    Api.order.mockResolvedValue({ order: { ...base, source } });
+  it('the invoice section has exactly the reference rows: number, date and time, payment (no source / status / day rows)', async () => {
+    Api.order.mockResolvedValue({ order: { ...base, source: 'admin' } });
     await mount('/orders/24');
-    expect(host.querySelector('[data-testid="order-source"]').textContent).toContain(label);
+    const keys = [...host.querySelectorAll('[data-testid="invoice-section"] .r1 .k')].map((k) => k.textContent);
+    expect(keys).toEqual(['آرڈر نمبر', 'تاریخ اور وقت', 'ادائیگی']);
+    expect(host.querySelector('[data-testid="order-source"]')).toBeNull();
+    expect(host.querySelector('[data-testid="no-payment"]').textContent).toBe('درج نہیں'); // no payment data → never guessed
   });
 
-  it('an ERP sale names Accountrix ERP as its source', async () => {
+  it('an ERP sale: انوائس نمبر in the invoice section, its day in the band', async () => {
     Api.order.mockResolvedValue({ order: erpSale(0) });
     await mount('/erp-sales/4', 'erp');
-    expect(host.querySelector('[data-testid="order-source"]').textContent).toContain('Accountrix ERP');
+    expect(host.querySelector('[data-testid="invoice-section"] .r1 .k').textContent).toBe('انوائس نمبر');
     expect(chip()).toBe('آج کا آرڈر');
   });
 
@@ -183,12 +211,93 @@ describe('Order detail: when is this order from, and where did it come from', ()
     Api.order.mockResolvedValue({ order: { ...base, pandi_name: 'نیازی پنڈی', adda_name: 'پیر ودھائی اڈا', items: [{ id: 1, name: 'England Tissue 480 pcs 3 Ply', sub: '10 Bundle / 80 Box', unit: 'Carton', qty: 3, price: 999 }] } });
     await mount('/orders/24');
     expect(text()).toContain('ویب گاہک');
-    expect(text()).toContain('03001234567');
+    expect(text()).toContain('+92 300 1234567'); // reference display; the links keep the real number
     expect(text()).toContain('Lahore');
     expect(text()).toContain('نیازی پنڈی');
     expect(text()).toContain('پیر ودھائی اڈا');
     expect(host.querySelector('.item__qty').textContent).toContain('3');
     expect(text()).not.toContain('999');
-    expect(host.querySelector('a.btn--call').getAttribute('href')).toBe('tel:03001234567');
+    // Call asks first (dialog); WhatsApp opens the chat with the international number.
+    expect(host.querySelector('[data-testid="customer-section"] .b-cream').textContent).toContain('فون کریں');
+    expect(host.querySelector('[data-testid="customer-section"] a.b-green').getAttribute('href')).toBe('https://wa.me/923001234567');
+  });
+});
+
+describe('Details status band and sections (redesign 26 Nov 2026, reference)', () => {
+  it('without payment data: a neutral band with the day, the invoice date, the Builty state; products and quantity summary below', async () => {
+    Api.order.mockResolvedValue({ order: erpSale(0) });
+    await mount('/erp-sales/4', 'erp');
+    const band = host.querySelector('[data-testid="detail-summary"]');
+    expect(band.classList.contains('sb-none')).toBe(true);
+    expect(band.querySelector('[data-testid="date-tab"]').textContent).toBe('آج کا آرڈر');
+    expect(band.textContent).toContain('انوائس کی تاریخ: 6 نومبر 2026');
+    expect(band.querySelector('[data-testid="band-builty"]').textContent).toContain('بلٹی باقی');
+    expect(host.querySelector('[data-testid="paybanner"]')).toBeNull(); // no payment data → no payment band
+    expect(host.querySelector('.hdr .htitle__sub').textContent).toBe('#4');
+    expect(host.querySelector('.hdr [aria-label="گاہک کو کال کریں"]')).not.toBeNull();
+    expect(host.querySelector('[data-testid="products-section"] .aside').textContent).toContain('24 PCS · 2 CTN');
+    expect(host.querySelector('[data-testid="builty-section"]').textContent).toContain('بلٹی کی تصویر اپلوڈ کریں');
+  });
+
+  it('the products section is open by default and folds away', async () => {
+    Api.order.mockResolvedValue({ order: erpSale(0) });
+    await mount('/erp-sales/4', 'erp');
+    const sec = host.querySelector('[data-testid="products-section"]');
+    const tog = sec.querySelector('.ptog');
+    expect(tog.getAttribute('aria-expanded')).toBe('true');
+    await act(async () => { tog.click(); });
+    expect(tog.getAttribute('aria-expanded')).toBe('false');
+    expect(sec.classList.contains('open')).toBe(false);
+  });
+
+  it('shows the payment status only when the order has payment records', async () => {
+    Api.order.mockResolvedValue({ order: { ...webOrder, payment: { total: 5000, paid: 2000, outstanding: 3000 } } });
+    await mount('/orders/1');
+    const band = host.querySelector('[data-testid="paybanner"]');
+    expect(band.querySelector('[data-testid="paybanner-title"]').textContent).toBe('جزوی ادائیگی ہوئی ہے');
+    expect(band.dataset.pay).toBe('partial');
+    expect(band.classList.contains('sb-part')).toBe(true);
+    expect(host.querySelector('[data-testid="invoice-section"] .paybadge')).not.toBeNull();
+  });
+
+  for (const [payment, key, cls, title] of [
+    [{ status: 'unpaid', amount: 5000, paid: 0, remaining: 5000 }, 'pending', 'sb-due', 'ادائیگی باقی ہے'],
+    [{ status: 'partial', amount: 5000, paid: 2000, remaining: 3000 }, 'partial', 'sb-part', 'جزوی ادائیگی ہوئی ہے'],
+    [{ status: 'paid', amount: 5000, paid: 5000, remaining: 0 }, 'paid', 'sb-paid', 'مکمل ادائیگی ہو چکی ہے'],
+  ]) {
+    it(`a ${key} invoice fills the band with its colour (${cls}), with no amounts`, async () => {
+      Api.order.mockResolvedValue({ order: { ...erpSale(0), payment } });
+      await mount('/erp-sales/4', 'erp');
+      const band = host.querySelector('[data-testid="paybanner"]');
+      expect(band.classList.contains(cls)).toBe(true);
+      expect(band.dataset.pay).toBe(key);
+      expect(band.querySelector('[data-testid="paybanner-title"]').textContent).toBe(title);
+      expect(host.textContent).not.toMatch(/5000|5,000|2000|3000|Rs|روپے/);
+      expect(host.querySelectorAll('[data-testid="paybanner"]')).toHaveLength(1);
+      expect(host.querySelector('[data-testid="invoice-section"] .paybadge')).not.toBeNull();
+    });
+  }
+
+  it('Builty tiles open the reference photo sheet on this screen (Front and Back); there is no delete', async () => {
+    const saved = { front: { uploaded: true, path: '/app/erp-sales/4/builty/front/image?s=1', uploaded_at: '2026-11-06T09:00:00+00:00' }, back: { uploaded: false }, uploaded_count: 1, complete: true };
+    Api.order.mockResolvedValue({ order: { ...erpSale(0), builty: saved } });
+    await mount('/erp-sales/4', 'erp');
+    const sec = host.querySelector('[data-testid="builty-section"]');
+    expect(sec.querySelectorAll('.v1btile.has')).toHaveLength(1);
+    expect(sec.textContent).not.toContain('ہٹائیں');
+    expect(sec.querySelector('.bt.ok').textContent).toContain('لگ گئی'); // Front alone = complete (18 Nov rule)
+    expect(sec.querySelector('[data-testid="builty-upload"]').textContent).toContain('پیچھے کی تصویر اپلوڈ کریں');
+    await act(async () => { sec.querySelector('.tb-rep').click(); });
+    let sheet = document.querySelector('.sheet');
+    expect(sheet.querySelector('h3').textContent).toContain('بلٹی — سامنے کی تصویر');
+    expect([...sheet.querySelectorAll('.opt b')].map((b) => b.textContent)).toEqual(['کیمرے سے تصویر لیں', 'گیلری سے چنیں']);
+    expect(sheet.textContent).not.toContain('ہٹائیں');
+    expect(host.querySelector('[data-testid="customer-section"]')).not.toBeNull(); // still on the details screen
+    await act(async () => { sheet.querySelector('.sx').click(); });
+    await act(async () => { await new Promise((r) => setTimeout(r, 260)); });
+    expect(document.querySelector('.sheet')).toBeNull();
+    await act(async () => { sec.querySelector('.v1btile[data-side="back"]').click(); });
+    sheet = document.querySelector('.sheet');
+    expect(sheet.querySelector('h3').textContent).toContain('بلٹی — پیچھے کی تصویر');
   });
 });

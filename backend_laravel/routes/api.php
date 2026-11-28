@@ -257,6 +257,16 @@ Route::middleware(['cache.private', 'app.admin'])->prefix('app')->group(function
     // Legacy (APK 1.1.x): the single "slip" is the Builty FRONT image.
     Route::post('/orders/{id}/slip', [\App\Http\Controllers\MobileApp\OrderAppController::class, 'uploadSlip'])->whereNumber('id');
     Route::get('/orders/{id}/slip', [\App\Http\Controllers\MobileApp\OrderAppController::class, 'slip'])->whereNumber('id');
+    // The ERP invoice an England order was billed as (explicit, made by staff): its Builty photos then also
+    // reach that ERP sale. GET shows the link and invoices to pick from; POST links; DELETE unlinks.
+    Route::get('/orders/{id}/erp-link', [\App\Http\Controllers\MobileApp\OrderAppController::class, 'erpLink'])->whereNumber('id');
+    Route::post('/orders/{id}/erp-link', [\App\Http\Controllers\MobileApp\OrderAppController::class, 'linkErp'])->whereNumber('id')->middleware('throttle:30,1');
+    Route::delete('/orders/{id}/erp-link', [\App\Http\Controllers\MobileApp\OrderAppController::class, 'unlinkErp'])->whereNumber('id')->middleware('throttle:30,1');
+    // Builty → ERP sync status per side and a manual retry (idempotent: the ERP keeps one document per sha256).
+    Route::get('/orders/{id}/erp-sync', [\App\Http\Controllers\MobileApp\OrderAppController::class, 'erpSyncStatus'])->whereNumber('id');
+    Route::post('/orders/{id}/erp-sync/retry', [\App\Http\Controllers\MobileApp\OrderAppController::class, 'erpSyncRetry'])->whereNumber('id')->middleware('throttle:20,1');
+    Route::get('/erp-sales/{id}/erp-sync', [\App\Http\Controllers\MobileApp\OrderAppController::class, 'erpSaleSyncStatus'])->whereNumber('id');
+    Route::post('/erp-sales/{id}/erp-sync/retry', [\App\Http\Controllers\MobileApp\OrderAppController::class, 'erpSaleSyncRetry'])->whereNumber('id')->middleware('throttle:20,1');
 
     // Accountrix ERP sales (read-only copy, see App\Services\ErpSalesSync). They appear in GET /orders
     // with origin "erp"; these act on one of them. Delivery details and Builty images are kept in
@@ -267,4 +277,15 @@ Route::middleware(['cache.private', 'app.admin'])->prefix('app')->group(function
     Route::get('/erp-sales/{id}/builty', [\App\Http\Controllers\MobileApp\OrderAppController::class, 'erpBuilty'])->whereNumber('id');
     Route::post('/erp-sales/{id}/builty/{side}', [\App\Http\Controllers\MobileApp\OrderAppController::class, 'erpUploadBuilty'])
         ->whereNumber('id')->whereIn('side', ['front', 'back'])->middleware('throttle:30,1');
+
+    // Staff inbox (England events only — see App\Services\StaffNotifications). Same contract as the
+    // ERP's shopkeeper inbox: list + unread, mark one read, mark all read. Read state is per admin.
+    Route::get('/notifications', [\App\Http\Controllers\MobileApp\NotificationAppController::class, 'index']);
+    Route::post('/notifications/read-all', [\App\Http\Controllers\MobileApp\NotificationAppController::class, 'readAll'])->middleware('throttle:30,1');
+    Route::post('/notifications/{id}/read', [\App\Http\Controllers\MobileApp\NotificationAppController::class, 'read'])
+        ->whereNumber('id')->middleware('throttle:120,1');
+
+    // Push (FCM): this phone's registration token, stored against the admin and this app sign-in.
+    Route::post('/devices', [\App\Http\Controllers\MobileApp\DeviceAppController::class, 'store'])->middleware('throttle:30,1');
+    Route::post('/devices/unregister', [\App\Http\Controllers\MobileApp\DeviceAppController::class, 'destroy'])->middleware('throttle:30,1');
 });

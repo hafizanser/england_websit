@@ -8,6 +8,7 @@ use App\Http\Controllers\Controller;
 use App\Models\Admin;
 use App\Repositories\ErpSaleRepo;
 use App\Repositories\OrderDeliveryRepo;
+use App\Repositories\OrderErpLinkRepo;
 use App\Services\ErpSalesSync;
 use App\Support\AppApi;
 use App\Support\SlipStorage;
@@ -67,6 +68,12 @@ class OrderAppController extends Controller
     {
         $bearer = $request->bearerToken();
         if ($bearer && ($token = PersonalAccessToken::findToken($bearer)) && $token->name === self::TOKEN_NAME) {
+            // Phones registered for push under this sign-in stop receiving it (see DeviceAppController).
+            try {
+                \Illuminate\Support\Facades\DB::table('fmcg_app_devices')->where('access_token_id', $token->id)->delete();
+            } catch (\Throwable) {
+                // Push table not migrated yet: sign-out must still work.
+            }
             $token->delete();
         }
         return AppApi::ok('Signed out.', ['logged_out' => true]);
@@ -104,6 +111,22 @@ class OrderAppController extends Controller
             (int) $request->query('page', 1),
             (int) $request->query('per_page', 20)
         );
+        // Invoice payment status on each ERP card (20 Nov 2026): the ERP's status of THAT invoice, or null when not
+        // reported yet. Website orders are left exactly as they were. Older app builds ignore the extra field.
+        $erpIds = [];
+        foreach ($result['orders'] as $o) {
+            if (($o['origin'] ?? '') === 'erp') {
+                $erpIds[] = (int) $o['id'];
+            }
+        }
+        if ($erpIds) {
+            $payments = (new ErpSaleRepo())->paymentsFor($erpIds);
+            foreach ($result['orders'] as $i => $o) {
+                if (($o['origin'] ?? '') === 'erp') {
+                    $result['orders'][$i]['payment'] = $payments[(int) $o['id']] ?? null;
+                }
+            }
+        }
         $result['sources'] = ['website' => ['enabled' => true], 'erp' => $sync->status()];
         return AppApi::ok('Orders retrieved.', $result);
     }
@@ -219,9 +242,9 @@ class OrderAppController extends Controller
      * Attach (or replace) the front or back Builty image of exactly this order.
      *
      * The request must carry the order's code too; a mismatch is refused, so an image
-     * can never land on another order. The new file is written under a fresh name, the
-     * row is saved, and only then is the previous file of that side deleted — a failed
-     * save leaves the old image in place and removes the new file (no orphans). The
+     * can never land on another order. The new file is written under a fresh name and becomes
+     * the side's current image; the previous photo of that side is kept (file and a row in
+     * fmcg_builty_photos — Builty history, never deleted). A failed save removes only the new file. The
      * response is sent only after both are saved; that is what the app's tick waits for.
      */
     public function uploadBuilty(Request $request, int $id, string $side)
@@ -260,7 +283,10 @@ class OrderAppController extends Controller
         }
 
         $col = OrderDeliveryRepo::SIDES[$side];
-        $old = $repo->deliveryRow($id)[$col['path']] ?? null;
+        $prev = $repo->deliveryRow($id);
+        // No duplicate check (18 Nov 2026): the same image may be uploaded more than once — for both sides, or
+        // again on the same side. Integrity is still checked (SlipStorage::inspect: real image, type, size,
+        // dimensions); every upload is stored under its own new file name and kept in the Builty history.
         try {
             $values = [];
             foreach (['path', 'mime', 'size', 'width', 'height', 'sha256'] as $k) {
@@ -268,14 +294,34 @@ class OrderAppController extends Controller
             }
             $values[$col['uploaded_at']] = gmdate('Y-m-d H:i:s');
             $values[$col['uploaded_by']] = (int) $this->admin($request)->id;
-            $repo->upsert($id, $values);
+            DB::transaction(function () use ($repo, $id, $values, $kind, $side, $col, $prev) {
+                $repo->upsert($id, $values);
+                // Builty history: the earlier photo of this side (if any) and the new one are both kept.
+                // Nothing is deleted any more when a photo is replaced (approved 13 Nov 2026).
+                foreach ([(array) $prev, $values] as $p) {
+                    if (!empty($p[$col['path']]) && !empty($p[$col['sha256']])) {
+                        $this->rememberBuilty($kind, $id, $side, $col, $p);
+                    }
+                }
+            });
         } catch (\Throwable $e) {
             SlipStorage::delete($meta['path']); // keep the previous image; nothing half-saved
             report($e);
             AppApi::halt('Could not save the photo. Please try again.', 500, 'server_error');
         }
-        if ($old && $old !== $meta['path']) {
-            SlipStorage::delete($old);
+
+        // An ERP sale's photo is also linked to that sale's Attachments in the ERP — after the app has its answer,
+        // so a slow or unreachable ERP never delays or fails the upload (retried by ErpBuiltyPush::pending()).
+        // An England order's photo goes to the ERP only when staff have linked the order to its ERP invoice.
+        if ($kind === 'erp' || (new OrderErpLinkRepo())->forOrder($id)) {
+            app()->terminating(function () use ($kind, $id) {
+                try {
+                    $push = app(\App\Services\ErpBuiltyPush::class);
+                    $kind === 'erp' ? $push->push($id) : $push->pushLinked($id);
+                } catch (\Throwable $e) {
+                    report($e);
+                }
+            });
         }
 
         $builty = $repo->builtyInfo($id, $repo->deliveryRow($id));
@@ -342,6 +388,174 @@ class OrderAppController extends Controller
     }
 
     // ---- helpers ------------------------------------------------------------------
+
+    /**
+     * GET /app/orders/{id}/erp-link?q=…  The order's ERP invoice link (or null) and ERP invoices to pick from.
+     * Only website / admin orders have one: an ERP sale's photos already go to its own invoice.
+     */
+    public function erpLink(Request $request, int $id)
+    {
+        $row = $this->recordOr404('website', $id);
+        $links = new OrderErpLinkRepo();
+        return AppApi::ok('ERP invoice link retrieved.', [
+            'order_id' => $id,
+            'order_code' => (string) $row['code'],
+            'erp_link' => $links->status($id),
+            'candidates' => $links->candidates($id, (string) $request->query('q', ''), 20),
+        ]);
+    }
+
+    /**
+     * POST /app/orders/{id}/erp-link  { order_code, erp_sale (fmcg_erp_sales.id), invoice_no }
+     * Link the order to one ERP invoice. order_code must be this order's code and invoice_no that sale's
+     * invoice number (both typed/confirmed in the app), so a wrong tap cannot link the wrong records.
+     * Then the order's existing photos are sent to that ERP sale (after the response; retried if needed).
+     */
+    public function linkErp(Request $request, int $id)
+    {
+        $row = $this->recordOr404('website', $id);
+        $this->guardCode($request, $row, true);
+        $saleId = (int) $request->input('erp_sale', 0);
+        $invoice = trim((string) $request->input('invoice_no', ''));
+        if ($saleId <= 0 || $invoice === '') {
+            AppApi::invalid(['erp_sale' => 'Choose the ERP invoice.', 'invoice_no' => 'Confirm the invoice number.'], 'Choose the ERP invoice and confirm its number.');
+        }
+        try {
+            [$outcome] = (new OrderErpLinkRepo())->link($id, $saleId, $invoice, (int) $this->admin($request)->id);
+        } catch (\DomainException $e) {
+            $msg = [
+                'sale_not_found' => 'That ERP invoice is not in the app (or was removed in the ERP). Pull to refresh and try again.',
+                'invoice_mismatch' => 'The invoice number does not match the chosen ERP invoice. Nothing was linked.',
+                'order_linked' => 'This order is already linked to another ERP invoice. Unlink it first.',
+                'sale_linked' => 'That ERP invoice is already linked to another order. Nothing was linked.',
+            ][$e->getMessage()] ?? 'Could not link.';
+            AppApi::halt($msg, $e->getCode() ?: 409, $e->getMessage());
+        }
+        app()->terminating(function () use ($id) {
+            try {
+                app(\App\Services\ErpBuiltyPush::class)->pushLinked($id);
+            } catch (\Throwable $e) {
+                report($e);
+            }
+        });
+        return AppApi::ok(
+            $outcome === OrderErpLinkRepo::LINKED ? 'Order linked to the ERP invoice.' : 'Order was already linked to this ERP invoice.',
+            ['order_id' => $id, 'order_code' => (string) $row['code'], 'erp_link' => (new OrderErpLinkRepo())->status($id)],
+            $outcome === OrderErpLinkRepo::LINKED ? 201 : 200
+        );
+    }
+
+    /**
+     * DELETE /app/orders/{id}/erp-link  { order_code }  Remove the link. Nothing is deleted in the ERP:
+     * photos it already received stay on that invoice (sent_to_erp lists the sides), to be removed there if wrong.
+     */
+    public function unlinkErp(Request $request, int $id)
+    {
+        $row = $this->recordOr404('website', $id);
+        $this->guardCode($request, $row, true);
+        $links = new OrderErpLinkRepo();
+        $before = $links->status($id);
+        $links->unlink($id);
+        $sent = $before ? array_keys(array_filter($before['sync'], fn ($v) => $v === 'sent')) : [];
+        return AppApi::ok($before ? 'Order unlinked from ERP invoice ' . $before['invoice_no'] . '.' : 'Order was not linked.', [
+            'order_id' => $id, 'order_code' => (string) $row['code'], 'erp_link' => null,
+            'unlinked_invoice_no' => $before['invoice_no'] ?? null, 'sent_to_erp' => $sent,
+        ]);
+    }
+
+    /** One photo in the England Builty history (fmcg_builty_photos); a photo already there is left as it is. */
+    private function rememberBuilty(string $kind, int $id, string $side, array $col, array $p): void
+    {
+        $now = gmdate('Y-m-d H:i:s');
+        DB::table('fmcg_builty_photos')->insertOrIgnore([
+            'kind' => $kind, 'record_id' => $id, 'side' => $side, 'path' => (string) $p[$col['path']],
+            'mime' => $p[$col['mime']] ?? null, 'size' => $p[$col['size']] ?? null, 'width' => $p[$col['width']] ?? null,
+            'height' => $p[$col['height']] ?? null, 'sha256' => (string) $p[$col['sha256']],
+            'uploaded_at' => $p[$col['uploaded_at']] ?? null, 'uploaded_by' => $p[$col['uploaded_by']] ?? null,
+            'created_at' => $now, 'updated_at' => $now,
+        ]);
+    }
+
+    /**
+     * Builty → ERP status of one record for the app: the link (website orders), and per side the photos kept
+     * in England (total), whether the current one is confirmed by the ERP, and the last error. No prices.
+     */
+    private function erpSyncState(string $kind, int $id): array
+    {
+        $push = app(\App\Services\ErpBuiltyPush::class);
+        if ($kind === 'erp') {
+            $d = (array) (DB::table('fmcg_erp_sale_deliveries')->where('erp_sale_id', $id)->first() ?? []);
+            $confirmed = ['front' => $d['slip_erp_sha256'] ?? null, 'back' => $d['builty_back_erp_sha256'] ?? null];
+            $error = $d['erp_link_error'] ?? null;
+            $linked = true;
+            $invoice = (string) DB::table('fmcg_erp_sales')->where('id', $id)->value('invoice_no');
+        } else {
+            $d = (array) (DB::table('fmcg_order_deliveries')->where('order_id', $id)->first() ?? []);
+            $link = DB::table('fmcg_order_erp_links')->where('order_id', $id)->first();
+            $confirmed = ['front' => $link->front_erp_sha256 ?? null, 'back' => $link->back_erp_sha256 ?? null];
+            $error = $link->sync_error ?? null;
+            $linked = (bool) $link;
+            $invoice = $link ? (string) $link->invoice_no : null;
+        }
+        $sides = [];
+        foreach (OrderDeliveryRepo::SIDES as $side => $col) {
+            $sha = (string) ($d[$col['sha256']] ?? '');
+            $total = DB::table('fmcg_builty_photos')->where('kind', $kind)->where('record_id', $id)->where('side', $side)->count();
+            $total = max($total, $sha !== '' ? 1 : 0);
+            $state = $sha === '' ? 'none' : (!$linked ? 'not_linked' : (($confirmed[$side] ?? null) === $sha ? 'sent' : ($error ? 'failed' : 'pending')));
+            $sides[$side] = ['state' => $state, 'current_sent' => $state === 'sent', 'photos_kept' => $total];
+        }
+        $states = array_column($sides, 'state');
+        return [
+            'origin' => $kind, 'linked' => $linked, 'invoice_no' => $invoice, 'enabled' => $push->enabled(),
+            'state' => !$linked ? 'not_linked' : (in_array('failed', $states, true) ? 'error' : (in_array('pending', $states, true) ? 'syncing' : 'synced')),
+            'sides' => $sides,
+            'last_error' => $error && $error !== 'sending (not confirmed yet)' ? (string) $error : null,
+        ];
+    }
+
+    /** GET /app/orders/{id}/erp-sync and /app/erp-sales/{id}/erp-sync: Builty → ERP status. */
+    public function erpSyncStatus(int $id)
+    {
+        $this->recordOr404('website', $id);
+        return AppApi::ok('ERP sync status.', $this->erpSyncState('website', $id));
+    }
+
+    public function erpSaleSyncStatus(int $id)
+    {
+        $this->recordOr404('erp', $id);
+        return AppApi::ok('ERP sync status.', $this->erpSyncState('erp', $id));
+    }
+
+    /**
+     * POST …/erp-sync/retry { order_code }: send this record's current Builty photos to its ERP sale now.
+     * Safe to repeat: a photo the ERP already confirmed (same sha256) is not sent again, and the ERP itself
+     * keeps one document per sale + side + sha256. A website order must be linked first.
+     */
+    public function erpSyncRetry(Request $request, int $id)
+    {
+        return $this->retrySync($request, 'website', $id);
+    }
+
+    public function erpSaleSyncRetry(Request $request, int $id)
+    {
+        return $this->retrySync($request, 'erp', $id);
+    }
+
+    private function retrySync(Request $request, string $kind, int $id)
+    {
+        $row = $this->recordOr404($kind, $id);
+        $this->guardCode($request, $row, true);
+        $push = app(\App\Services\ErpBuiltyPush::class);
+        if ($kind === 'website' && !(new OrderErpLinkRepo())->forOrder($id)) {
+            AppApi::halt('This order is not linked to an ERP invoice yet.', 409, 'not_linked');
+        }
+        if (!$push->enabled()) {
+            AppApi::halt('Sending to the ERP is not set up on the server.', 503, 'erp_not_configured');
+        }
+        $result = $kind === 'erp' ? $push->push($id) : $push->pushLinked($id);
+        return AppApi::ok('Retry finished.', $this->erpSyncState($kind, $id) + ['result' => $result]);
+    }
 
     private function repo(string $kind): OrderDeliveryRepo|ErpSaleRepo
     {

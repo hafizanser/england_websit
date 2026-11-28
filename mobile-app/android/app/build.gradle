@@ -7,8 +7,8 @@ android {
         applicationId "com.englandbymt.orders"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 8
-        versionName "1.3.3"
+        versionCode 17
+        versionName "1.8.4"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.
@@ -27,6 +27,17 @@ android {
                 storePassword ks['storePassword']
                 keyAlias ks['keyAlias']
                 keyPassword ks['keyPassword']
+            }
+        }
+    }
+    // 19 Nov 2026 — Builty camera fix: SlipCameraPlugin + a MainActivity that registers it live in src/slipcamera.
+    // The generated, empty src/main/java/.../MainActivity.java is excluded (kept on disk unchanged) because the
+    // replacement has the same class name, so the launcher and AndroidManifest are not touched.
+    sourceSets {
+        main {
+            java {
+                srcDirs += 'src/slipcamera'
+                exclude 'com/englandbymt/orders/MainActivity.java'
             }
         }
     }
@@ -59,3 +70,13 @@ dependencies {
 
 apply from: 'capacitor.build.gradle'
 
+// Firebase (push notifications): only when the England project's google-services.json is present.
+// Without it the app still builds and runs; push stays off (build-apk sets VITE_FCM_ENABLED only then).
+try {
+    def servicesJSON = file('google-services.json')
+    if (servicesJSON.text) {
+        apply plugin: 'com.google.gms.google-services'
+    }
+} catch (Exception e) {
+    logger.info("google-services.json not found, google-services plugin not applied. Push notifications won't work")
+}

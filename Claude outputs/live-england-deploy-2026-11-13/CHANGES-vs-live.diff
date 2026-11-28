@@ -1,0 +1,958 @@
+--- live/./app/Console/Commands/PushErpBuilty.php
++++ new/./app/Console/Commands/PushErpBuilty.php
+@@ -0,0 +1,130 @@
++<?php
++
++declare(strict_types=1);
++
++namespace App\Console\Commands;
++
++use App\Services\ErpBuiltyPush;
++use Illuminate\Console\Command;
++use Illuminate\Support\Facades\DB;
++
++/**
++ * php artisan erp:push-builty                         the automatic run (also scheduled): retries only —
++ *                                                     photos tried after deployment, and linked orders
++ * php artisan erp:push-builty --dry-run               list what would be sent and to which ERP sale; sends nothing
++ * php artisan erp:push-builty --sale=<ERP sale id>    one ERP sale only (the ERP's own sales.id), incl. old photos
++ * php artisan erp:push-builty --invoice=<no>          the same, by invoice number
++ * php artisan erp:push-builty --order=<id|ENG-xxxx>   one linked England order only
++ * php artisan erp:push-builty --backfill --confirm=N  historical photos (uploaded before this sender existed);
++ *                                                     N must be the historical count the dry run printed
++ *
++ * Add --dry-run to any of them to see the plan only. Each side is sent with its sha256 and only while the ERP
++ * does not have that exact photo, so nothing is ever duplicated (see App\Services\ErpBuiltyPush).
++ */
++class PushErpBuilty extends Command
++{
++    protected $signature = 'erp:push-builty
++        {--dry-run : List every photo that would be sent and its target ERP sale id; send and write nothing}
++        {--sale= : Only this ERP sale (the ERP\'s own sale id), including photos uploaded before deployment}
++        {--invoice= : Only the ERP sale with this invoice number}
++        {--order= : Only this linked England order (fmcg_orders.id or ENG-xxxx)}
++        {--backfill : Send historical photos (needs --confirm)}
++        {--confirm= : For --backfill: the historical sale count shown by --dry-run}
++        {--all : Also retry ones that failed a moment ago}
++        {--limit=50 : At most this many sales}';
++    protected $description = 'Send England Orders Builty photos to the ERP sale Attachments (automatic retries; one sale or a backfill only on request)';
++
++    public function handle(ErpBuiltyPush $push): int
++    {
++        $picked = array_filter(['sale' => $this->option('sale'), 'invoice' => $this->option('invoice'), 'order' => $this->option('order')],
++            fn ($v) => $v !== null && $v !== '');
++        if (count($picked) > 1 || ($picked && $this->option('backfill'))) {
++            $this->error('Use only one of --sale, --invoice, --order, --backfill.');
++            return self::INVALID;
++        }
++        $limit = max(1, (int) $this->option('limit'));
++
++        // Resolve the chosen ERP sale / order to England's local id (nothing is guessed).
++        $only = [];
++        if (isset($picked['sale']) || isset($picked['invoice'])) {
++            $q = DB::table('fmcg_erp_sales')->whereNull('erp_removed_at');
++            isset($picked['sale']) ? $q->where('erp_sale_id', (int) $picked['sale']) : $q->where('invoice_no', trim((string) $picked['invoice']));
++            $found = $q->get(['id', 'erp_sale_id', 'invoice_no']);
++            if ($found->count() !== 1) {
++                $this->error($found->isEmpty() ? 'No ERP sale in the app matches that (or it was removed in the ERP). Nothing was sent.'
++                    : 'More than one ERP sale matches that invoice number (ERP sale ids ' . $found->pluck('erp_sale_id')->implode(', ') . '). Use --sale. Nothing was sent.');
++                return self::FAILURE;
++            }
++            $only = ['sale' => (int) $found[0]->id];
++            $this->line("ERP sale {$found[0]->erp_sale_id} · Invoice {$found[0]->invoice_no} (England local id {$found[0]->id})");
++        } elseif (isset($picked['order'])) {
++            $v = strtoupper(trim((string) $picked['order']));
++            // ENG-xxxx is the order's code (ShopOrderRepo::codeFor = ENG-(1000 + id)).
++            $orderId = preg_match('/^ENG-(\d+)$/', $v, $m) ? ((int) DB::table('fmcg_orders')->where('code', $v)->value('id') ?: (int) $m[1] - 1000) : (int) $v;
++            if ($orderId <= 0 || !DB::table('fmcg_order_erp_links')->where('order_id', $orderId)->exists()) {
++                $this->error('That England order is not linked to an ERP invoice. Nothing was sent.');
++                return self::FAILURE;
++            }
++            $only = ['order' => $orderId];
++        }
++
++        if ($this->option('dry-run')) {
++            return $this->dryRun($push, $only);
++        }
++        if (!$push->enabled()) {
++            $this->warn('ERP link is not configured (ERP_SALES_URL / ERP_SALES_TOKEN). Nothing to do.');
++            return self::SUCCESS;
++        }
++
++        if (isset($only['sale'])) {
++            $done = ['sale:' . $only['sale'] => $push->push($only['sale'])];
++        } elseif (isset($only['order'])) {
++            $done = ['order:' . $only['order'] => $push->pushLinked($only['order'])];
++        } elseif ($this->option('backfill')) {
++            $count = $push->historicalCount();
++            if ((string) $this->option('confirm') !== (string) $count) {
++                $this->error("Backfill not started: there are {$count} ERP sale(s) with historical photos. Run --dry-run, check the list, then pass --confirm={$count}.");
++                return self::FAILURE;
++            }
++            $done = $push->pushHistorical($limit);
++        } else {
++            $done = $push->pushPending($limit, (bool) $this->option('all'));
++        }
++
++        $failed = 0;
++        foreach ($done as $key => $r) {
++            [$kind, $id] = explode(':', (string) $key, 2) + [1 => ''];
++            $this->line(($kind === 'order' ? "England order #{$id} (linked)" : "ERP sale (local #{$id})") . ': ' . json_encode($r));
++            foreach ($r as $v) {
++                if (is_string($v) && str_starts_with($v, 'failed')) $failed++;
++            }
++        }
++        $this->info(count($done) . ' sale(s) checked, ' . $failed . ' side(s) failed.');
++        if ($this->option('backfill')) {
++            $this->line($push->historicalCount() . ' ERP sale(s) with historical photos remain.');
++        }
++        return $failed ? self::FAILURE : self::SUCCESS;
++    }
++
++    private function dryRun(ErpBuiltyPush $push, array $only): int
++    {
++        $rows = $push->plan($only);
++        $this->line('DRY RUN — nothing is sent and nothing is written.' . ($push->enabled() ? '' : ' (ERP link not configured: a real run would send nothing.)'));
++        if ($rows) {
++            $this->table(['Group', 'Kind', 'England id', 'Order / invoice', 'Target ERP sale id', 'Side', 'Photo sha256', 'Stored file', 'State', 'Last error'],
++                array_map(fn ($r) => [$r['group'], $r['kind'], $r['england_id'], $r['code'], $r['target_erp_sale_id'], $r['side'],
++                    $r['sha256'] !== '' ? substr($r['sha256'], 0, 12) . '…' : '-', $r['file'], $r['state'], $r['last_error'] ? mb_substr($r['last_error'], 0, 60) : ''], $rows));
++        } else {
++            $this->line('Nothing would be sent.');
++        }
++        if (!$only) {
++            $send = fn ($g) => array_filter($rows, fn ($r) => $r['group'] === $g && $r['state'] === 'would send');
++            $sales = fn ($g) => count(array_unique(array_column($send($g), 'england_id')));
++            $this->line(sprintf('Automatic retry queue (sent by the schedule): %d sale(s), %d photo(s).', $sales('retry'), count($send('retry'))));
++            $this->line(sprintf('Linked England orders (sent automatically): %d order(s), %d photo(s).', $sales('linked'), count($send('linked'))));
++            $this->line(sprintf('Historical, NOT sent automatically: %d ERP sale(s), %d photo(s). After approval: erp:push-builty --backfill --confirm=%d',
++                $push->historicalCount(), count($send('historical')), $push->historicalCount()));
++        }
++        return self::SUCCESS;
++    }
++}
+--- live/./app/Http/Controllers/MobileApp/OrderAppController.php
++++ new/./app/Http/Controllers/MobileApp/OrderAppController.php
+@@ -8,6 +8,7 @@
+ use App\Models\Admin;
+ use App\Repositories\ErpSaleRepo;
+ use App\Repositories\OrderDeliveryRepo;
++use App\Repositories\OrderErpLinkRepo;
+ use App\Services\ErpSalesSync;
+ use App\Support\AppApi;
+ use App\Support\SlipStorage;
+@@ -278,6 +279,20 @@
+             SlipStorage::delete($old);
+         }
+ 
++        // An ERP sale's photo is also linked to that sale's Attachments in the ERP — after the app has its answer,
++        // so a slow or unreachable ERP never delays or fails the upload (retried by ErpBuiltyPush::pending()).
++        // An England order's photo goes to the ERP only when staff have linked the order to its ERP invoice.
++        if ($kind === 'erp' || (new OrderErpLinkRepo())->forOrder($id)) {
++            app()->terminating(function () use ($kind, $id) {
++                try {
++                    $push = app(\App\Services\ErpBuiltyPush::class);
++                    $kind === 'erp' ? $push->push($id) : $push->pushLinked($id);
++                } catch (\Throwable $e) {
++                    report($e);
++                }
++            });
++        }
++
+         $builty = $repo->builtyInfo($id, $repo->deliveryRow($id));
+         return AppApi::ok(
+             'Builty ' . $side . ' image saved.',
+@@ -343,6 +358,80 @@
+ 
+     // ---- helpers ------------------------------------------------------------------
+ 
++    /**
++     * GET /app/orders/{id}/erp-link?q=…  The order's ERP invoice link (or null) and ERP invoices to pick from.
++     * Only website / admin orders have one: an ERP sale's photos already go to its own invoice.
++     */
++    public function erpLink(Request $request, int $id)
++    {
++        $row = $this->recordOr404('website', $id);
++        $links = new OrderErpLinkRepo();
++        return AppApi::ok('ERP invoice link retrieved.', [
++            'order_id' => $id,
++            'order_code' => (string) $row['code'],
++            'erp_link' => $links->status($id),
++            'candidates' => $links->candidates($id, (string) $request->query('q', ''), 20),
++        ]);
++    }
++
++    /**
++     * POST /app/orders/{id}/erp-link  { order_code, erp_sale (fmcg_erp_sales.id), invoice_no }
++     * Link the order to one ERP invoice. order_code must be this order's code and invoice_no that sale's
++     * invoice number (both typed/confirmed in the app), so a wrong tap cannot link the wrong records.
++     * Then the order's existing photos are sent to that ERP sale (after the response; retried if needed).
++     */
++    public function linkErp(Request $request, int $id)
++    {
++        $row = $this->recordOr404('website', $id);
++        $this->guardCode($request, $row, true);
++        $saleId = (int) $request->input('erp_sale', 0);
++        $invoice = trim((string) $request->input('invoice_no', ''));
++        if ($saleId <= 0 || $invoice === '') {
++            AppApi::invalid(['erp_sale' => 'Choose the ERP invoice.', 'invoice_no' => 'Confirm the invoice number.'], 'Choose the ERP invoice and confirm its number.');
++        }
++        try {
++            [$outcome] = (new OrderErpLinkRepo())->link($id, $saleId, $invoice, (int) $this->admin($request)->id);
++        } catch (\DomainException $e) {
++            $msg = [
++                'sale_not_found' => 'That ERP invoice is not in the app (or was removed in the ERP). Pull to refresh and try again.',
++                'invoice_mismatch' => 'The invoice number does not match the chosen ERP invoice. Nothing was linked.',
++                'order_linked' => 'This order is already linked to another ERP invoice. Unlink it first.',
++                'sale_linked' => 'That ERP invoice is already linked to another order. Nothing was linked.',
++            ][$e->getMessage()] ?? 'Could not link.';
++            AppApi::halt($msg, $e->getCode() ?: 409, $e->getMessage());
++        }
++        app()->terminating(function () use ($id) {
++            try {
++                app(\App\Services\ErpBuiltyPush::class)->pushLinked($id);
++            } catch (\Throwable $e) {
++                report($e);
++            }
++        });
++        return AppApi::ok(
++            $outcome === OrderErpLinkRepo::LINKED ? 'Order linked to the ERP invoice.' : 'Order was already linked to this ERP invoice.',
++            ['order_id' => $id, 'order_code' => (string) $row['code'], 'erp_link' => (new OrderErpLinkRepo())->status($id)],
++            $outcome === OrderErpLinkRepo::LINKED ? 201 : 200
++        );
++    }
++
++    /**
++     * DELETE /app/orders/{id}/erp-link  { order_code }  Remove the link. Nothing is deleted in the ERP:
++     * photos it already received stay on that invoice (sent_to_erp lists the sides), to be removed there if wrong.
++     */
++    public function unlinkErp(Request $request, int $id)
++    {
++        $row = $this->recordOr404('website', $id);
++        $this->guardCode($request, $row, true);
++        $links = new OrderErpLinkRepo();
++        $before = $links->status($id);
++        $links->unlink($id);
++        $sent = $before ? array_keys(array_filter($before['sync'], fn ($v) => $v === 'sent')) : [];
++        return AppApi::ok($before ? 'Order unlinked from ERP invoice ' . $before['invoice_no'] . '.' : 'Order was not linked.', [
++            'order_id' => $id, 'order_code' => (string) $row['code'], 'erp_link' => null,
++            'unlinked_invoice_no' => $before['invoice_no'] ?? null, 'sent_to_erp' => $sent,
++        ]);
++    }
++
+     private function repo(string $kind): OrderDeliveryRepo|ErpSaleRepo
+     {
+         return $kind === 'erp' ? new ErpSaleRepo() : new OrderDeliveryRepo();
+--- live/./app/Repositories/OrderDeliveryRepo.php
++++ new/./app/Repositories/OrderDeliveryRepo.php
+@@ -327,6 +327,8 @@
+             'pandi_name' => ($d['pandi_name'] ?? null) ?: null,
+             'adda_name' => ($d['adda_name'] ?? null) ?: null,
+             'builty' => $this->builtyInfo($id, $d),
++            // The ERP invoice this order is linked to by staff (null = not linked; its photos stay here only).
++            'erp_link' => (new OrderErpLinkRepo())->status($id),
+             'history' => array_map(fn ($h) => ['status' => $h['status'], 'note' => $h['note'], 'at' => $this->iso($h['created_at'])], $this->select(
+                 'SELECT status, note, created_at FROM fmcg_order_status_history WHERE order_id = ? ORDER BY id ASC', [$id]
+             )),
+--- live/./app/Repositories/OrderErpLinkRepo.php
++++ new/./app/Repositories/OrderErpLinkRepo.php
+@@ -0,0 +1,177 @@
++<?php
++
++declare(strict_types=1);
++
++namespace App\Repositories;
++
++use Carbon\CarbonImmutable;
++use Illuminate\Database\QueryException;
++use Illuminate\Support\Facades\DB;
++
++/**
++ * The explicit link between an England order (fmcg_orders) and the ERP sale it was invoiced as
++ * (fmcg_erp_sales), made by a staff member in the England Orders app. See the migration
++ * 2026_11_13_000001_create_fmcg_order_erp_links_table for why matching is never automatic.
++ *
++ * Only this link lets an England order's Builty photos reach an ERP sale (App\Services\ErpBuiltyPush).
++ */
++class OrderErpLinkRepo
++{
++    public const TABLE = 'fmcg_order_erp_links';
++
++    /** Outcome codes of link(). */
++    public const LINKED = 'linked';
++    public const UNCHANGED = 'unchanged';
++
++    public function forOrder(int $orderId): ?array
++    {
++        $r = DB::table(self::TABLE)->where('order_id', $orderId)->first();
++        return $r ? (array) $r : null;
++    }
++
++    public function forErpSale(int $erpLocalId): ?array
++    {
++        $r = DB::table(self::TABLE)->where('erp_local_id', $erpLocalId)->first();
++        return $r ? (array) $r : null;
++    }
++
++    /**
++     * Link an order to one ERP sale. The caller has checked the order exists and its code; here:
++     *  - the ERP sale must be in the app's copy and still listed by the ERP;
++     *  - $invoiceNo must equal that sale's invoice number (the staff member's confirmation);
++     *  - an order already linked to ANOTHER sale, or a sale already linked to ANOTHER order, is refused
++     *    (unlink first) — the unique keys make this hold even for two simultaneous requests.
++     *
++     * @return array{0:string, 1:array} [LINKED|UNCHANGED, link row]
++     * @throws \DomainException with code 404 sale_not_found | 409 invoice_mismatch | order_linked | sale_linked
++     */
++    public function link(int $orderId, int $erpLocalId, string $invoiceNo, ?int $adminId): array
++    {
++        $sale = DB::table('fmcg_erp_sales')->where('id', $erpLocalId)->whereNull('erp_removed_at')
++            ->first(['id', 'erp_sale_id', 'invoice_no']);
++        if (!$sale) {
++            throw new \DomainException('sale_not_found', 404);
++        }
++        if (!hash_equals((string) $sale->invoice_no, trim($invoiceNo))) {
++            throw new \DomainException('invoice_mismatch', 409);
++        }
++        $mine = $this->forOrder($orderId);
++        if ($mine) {
++            if ((int) $mine['erp_local_id'] === $erpLocalId) {
++                return [self::UNCHANGED, $mine];
++            }
++            throw new \DomainException('order_linked', 409);
++        }
++        $taken = $this->forErpSale($erpLocalId);
++        if ($taken) {
++            throw new \DomainException('sale_linked', 409);
++        }
++        $now = CarbonImmutable::now('UTC')->format('Y-m-d H:i:s');
++        try {
++            DB::table(self::TABLE)->insert([
++                'order_id' => $orderId, 'erp_local_id' => $erpLocalId, 'erp_sale_id' => (int) $sale->erp_sale_id,
++                'invoice_no' => (string) $sale->invoice_no, 'linked_by' => $adminId, 'linked_at' => $now,
++                'created_at' => $now, 'updated_at' => $now,
++            ]);
++        } catch (QueryException $e) {
++            // Lost a race against another link of this order or sale: report what now holds it.
++            $mine = $this->forOrder($orderId);
++            if ($mine && (int) $mine['erp_local_id'] === $erpLocalId) {
++                return [self::UNCHANGED, $mine];
++            }
++            throw new \DomainException($mine ? 'order_linked' : 'sale_linked', 409);
++        }
++        return [self::LINKED, $this->forOrder($orderId)];
++    }
++
++    /** Remove the link. Photos the ERP already received stay on that ERP sale (removed there by hand if wrong). */
++    public function unlink(int $orderId): ?array
++    {
++        $link = $this->forOrder($orderId);
++        if ($link) {
++            DB::table(self::TABLE)->where('order_id', $orderId)->delete();
++        }
++        return $link;
++    }
++
++    /**
++     * ERP invoices a staff member can pick for an order: still listed by the ERP, not linked to any other
++     * order, newest first. $q narrows by invoice number (exact or start) or customer name / phone — this is
++     * only to FIND an invoice; linking still needs the staff member to confirm the invoice number.
++     */
++    public function candidates(int $orderId, string $q = '', int $limit = 20): array
++    {
++        $query = DB::table('fmcg_erp_sales as e')
++            ->leftJoin(self::TABLE . ' as l', 'l.erp_local_id', '=', 'e.id')
++            ->whereNull('e.erp_removed_at')
++            ->where(fn ($w) => $w->whereNull('l.id')->orWhere('l.order_id', $orderId));
++        $q = trim($q);
++        if ($q !== '') {
++            $digits = preg_replace('/\D+/', '', $q);
++            $query->where(function ($w) use ($q, $digits) {
++                $w->where('e.invoice_no', $q)->orWhere('e.invoice_no', 'like', $q . '%')
++                  ->orWhere('e.customer_name', 'like', '%' . $q . '%');
++                if (strlen((string) $digits) >= 4) {
++                    $w->orWhere('e.customer_phone', 'like', '%' . $digits . '%');
++                }
++            });
++        }
++        return $query->orderByDesc('e.sale_date')->orderByDesc('e.id')->limit(max(1, min(50, $limit)))
++            ->get(['e.id', 'e.erp_sale_id', 'e.invoice_no', 'e.customer_name', 'e.customer_phone', 'e.city', 'e.sale_date', 'e.net_total', 'l.order_id'])
++            ->map(fn ($r) => [
++                'id' => (int) $r->id,
++                'invoice_no' => (string) $r->invoice_no,
++                'customer_name' => (string) $r->customer_name,
++                'customer_phone' => (string) $r->customer_phone,
++                'city' => (string) $r->city,
++                'sale_date' => substr((string) $r->sale_date, 0, 10),
++                'total' => (float) $r->net_total,
++                'linked_here' => $r->order_id !== null && (int) $r->order_id === $orderId,
++            ])->all();
++    }
++
++    /**
++     * The link as the app shows it, with each side's ERP state:
++     *   none     the order has no photo of that side
++     *   sent     the ERP confirmed this exact photo (same sha256)
++     *   pending  not in the ERP yet (new / replaced photo, or the ERP was unreachable — retried automatically)
++     *   failed   the last attempt failed (sync_error says why; retried automatically)
++     *   erp_own  the ERP invoice has its own photo of this side from its own card in the app, which wins
++     */
++    public function status(int $orderId): ?array
++    {
++        $link = $this->forOrder($orderId);
++        if (!$link) {
++            return null;
++        }
++        $sale = DB::table('fmcg_erp_sales')->where('id', $link['erp_local_id'])->first(['erp_sale_id', 'erp_removed_at', 'customer_name', 'net_total', 'sale_date']);
++        $d = DB::table('fmcg_order_deliveries')->where('order_id', $orderId)->first();
++        $own = DB::table('fmcg_erp_sale_deliveries')->where('erp_sale_id', $link['erp_local_id'])->first();
++        $sides = [];
++        foreach (OrderDeliveryRepo::SIDES as $side => $col) {
++            $sha = $d ? (string) ($d->{$col['sha256']} ?? '') : '';
++            $hasPath = $d && !empty($d->{$col['path']});
++            if (!$hasPath || $sha === '') {
++                $sides[$side] = 'none';
++            } elseif ($own && !empty($own->{$col['path']})) {
++                $sides[$side] = 'erp_own';
++            } elseif (($link[$side . '_erp_sha256'] ?? null) === $sha) {
++                $sides[$side] = 'sent';
++            } else {
++                $sides[$side] = $link['sync_error'] ? 'failed' : 'pending';
++            }
++        }
++        $stale = !$sale || $sale->erp_removed_at || (int) $sale->erp_sale_id !== (int) $link['erp_sale_id'];
++        return [
++            'erp_sale' => (int) $link['erp_local_id'],
++            'invoice_no' => (string) $link['invoice_no'],
++            'customer_name' => $sale ? (string) $sale->customer_name : null,
++            'total' => $sale ? (float) $sale->net_total : null,
++            'sale_date' => $sale ? substr((string) $sale->sale_date, 0, 10) : null,
++            'linked_at' => $link['linked_at'] ? CarbonImmutable::parse($link['linked_at'], 'UTC')->toIso8601String() : null,
++            'erp_unavailable' => $stale,
++            'sync' => $sides,
++            'sync_error' => $link['sync_error'] ?: null,
++        ];
++    }
++}
+--- live/./app/Services/ErpBuiltyPush.php
++++ new/./app/Services/ErpBuiltyPush.php
+@@ -0,0 +1,385 @@
++<?php
++
++declare(strict_types=1);
++
++namespace App\Services;
++
++use App\Repositories\ErpSaleRepo;
++use App\Support\SlipStorage;
++use Carbon\CarbonImmutable;
++use Illuminate\Support\Facades\DB;
++use Illuminate\Support\Facades\Http;
++use Throwable;
++
++/**
++ * Sends the Builty photo of an ERP sale (taken in the England Orders app) to that sale in the
++ * Accountrix ERP, where it appears in the sale record's Attachments.
++ *
++ *  - The real file: the stored image is sent byte for byte with its sha256; the ERP checks the hash
++ *    and keeps the file unchanged. No second, different copy and no substitute image is made.
++ *  - The right sale: the ERP sale id comes from the ERP's own feed (fmcg_erp_sales.erp_sale_id), and the
++ *    ERP accepts it only for a sale its feed lists (same tenant / business / companies).
++ *  - Exactly once: per side the hash the ERP confirmed is kept (slip_erp_sha256, builty_back_erp_sha256);
++ *    a side is sent only while its photo's hash differs, so a retry or a re-sync never duplicates it, and
++ *    the ERP itself keeps one attachment per sale and side.
++ *  - Never in the way: the photo is saved in the app first; sending runs after the app has its answer, and
++ *    a failure is only recorded (erp_link_error) and retried later by pending() (on the next ERP sync and by
++ *    `php artisan erp:push-builty`). Off while ERP_SALES_URL / ERP_SALES_TOKEN are not set.
++ *
++ *  - England orders (website / admin, e.g. ENG-1024) reach an ERP sale ONLY through an explicit link made by
++ *    staff in the app (fmcg_order_erp_links, App\Repositories\OrderErpLinkRepo). Never by matching customer,
++ *    phone, date, total or invoice number. Unlinked orders' photos are simply not sent (they stay on the order).
++ *    A linked order's side is not sent while the ERP sale has its own photo of that side (taken on the ERP
++ *    invoice's own card), which always wins — so the two can never keep replacing each other in the ERP.
++ *
++ * Uses the same server-to-server URL and token as the sales feed (config fmcg.erp_sales).
++ *
++ * First sync is explicit (13 Nov 2026). Photos an ERP sale already had before this sender was deployed
++ * ("historical": erp_link_attempted_at is still NULL) are NEVER sent by the schedule or by the ERP sync.
++ * Automatically sent are only:
++ *  - a photo right after it is uploaded on an ERP sale's card (push() from the upload), and its retries;
++ *  - photos of an England order right after staff link it to its ERP invoice, or upload on a linked order,
++ *    and their retries (links exist only after deployment, each made explicitly).
++ * Historical photos go only by an operator's command: one chosen sale first
++ * (`erp:push-builty --sale=<ERP sale id>` / `--invoice=<no>`), then, after approval, the rest
++ * (`erp:push-builty --backfill --confirm=<count from --dry-run>`). `--dry-run` lists every photo that would
++ * be sent and its target ERP sale id, and sends and writes nothing.
++ */
++class ErpBuiltyPush
++{
++    public const RETRY_SECONDS = 120;
++
++    public function enabled(): bool
++    {
++        return $this->url() !== '' && (string) config('fmcg.erp_sales.token') !== '';
++    }
++
++    private function url(): string
++    {
++        return rtrim((string) config('fmcg.erp_sales.url'), '/');
++    }
++
++    /**
++     * Send what is still missing in the ERP for one ERP sale (fmcg_erp_sales.id). Returns per side
++     * 'sent' | 'unchanged' | 'none' | 'failed: …'. Never throws.
++     */
++    public function push(int $localSaleId): array
++    {
++        $out = [];
++        if (!$this->enabled()) {
++            return ['skipped' => 'not_configured'];
++        }
++        $sale = DB::table('fmcg_erp_sales')->where('id', $localSaleId)->first(['id', 'erp_sale_id', 'erp_removed_at']);
++        $d = DB::table('fmcg_erp_sale_deliveries')->where('erp_sale_id', $localSaleId)->first();
++        if (!$sale || !$d) {
++            return ['skipped' => 'no_builty'];
++        }
++        if ($sale->erp_removed_at) {
++            return ['skipped' => 'sale_removed_in_erp'];
++        }
++        $d = (array) $d;
++        $errors = [];
++        // Claim the attempt first: if this process is cut off mid-send, the row is still in the (paced) retry
++        // queue instead of looking like a photo that was never tried (which only an operator may send).
++        DB::table('fmcg_erp_sale_deliveries')->where('erp_sale_id', $localSaleId)->update([
++            'erp_link_attempted_at' => CarbonImmutable::now('UTC')->format('Y-m-d H:i:s'),
++            'erp_link_error' => 'sending (not confirmed yet)',
++        ]);
++        foreach (ErpSaleRepo::SIDES as $side => $col) {
++            $path = $d[$col['path']] ?? null;
++            $sha = (string) ($d[$col['sha256']] ?? '');
++            $confirmedCol = $side === 'front' ? 'slip_erp_sha256' : 'builty_back_erp_sha256';
++            if (!$path || $sha === '') {
++                $out[$side] = 'none';
++                continue;
++            }
++            if (($d[$confirmedCol] ?? null) === $sha) {
++                $out[$side] = 'unchanged';
++                continue;
++            }
++            try {
++                $this->send((int) $sale->erp_sale_id, $side, (string) $path, $sha, (string) ($d[$col['mime']] ?? 'image/jpeg'));
++                // Only the side just confirmed, and only if the photo was not replaced meanwhile.
++                DB::table('fmcg_erp_sale_deliveries')->where('erp_sale_id', $localSaleId)->where($col['sha256'], $sha)
++                    ->update([$confirmedCol => $sha]);
++                $out[$side] = 'sent';
++            } catch (Throwable $e) {
++                $errors[] = $side . ': ' . $e->getMessage();
++                $out[$side] = 'failed: ' . $e->getMessage();
++            }
++        }
++        DB::table('fmcg_erp_sale_deliveries')->where('erp_sale_id', $localSaleId)->update([
++            'erp_link_attempted_at' => CarbonImmutable::now('UTC')->format('Y-m-d H:i:s'),
++            'erp_link_error' => $errors ? mb_substr(implode(' | ', $errors), 0, 500) : null,
++        ]);
++
++        return $out;
++    }
++
++    /** ERP sales (deliveries) with a photo side the ERP has not confirmed yet. */
++    private function unsentSales()
++    {
++        return DB::table('fmcg_erp_sale_deliveries as d')
++            ->join('fmcg_erp_sales as s', 's.id', '=', 'd.erp_sale_id')
++            ->whereNull('s.erp_removed_at')
++            ->where(function ($w) {
++                $w->where(fn ($x) => $x->whereNotNull('d.slip_path')->whereNotNull('d.slip_sha256')
++                    ->where(fn ($y) => $y->whereNull('d.slip_erp_sha256')->orWhereColumn('d.slip_erp_sha256', '!=', 'd.slip_sha256')))
++                  ->orWhere(fn ($x) => $x->whereNotNull('d.builty_back_path')->whereNotNull('d.builty_back_sha256')
++                    ->where(fn ($y) => $y->whereNull('d.builty_back_erp_sha256')->orWhereColumn('d.builty_back_erp_sha256', '!=', 'd.builty_back_sha256')));
++            });
++    }
++
++    /**
++     * The automatic queue: ERP sales whose photo was already tried after deployment (an upload's send that
++     * failed, was cut off, or a photo replaced since) — oldest first; a failed one is retried at most every
++     * RETRY_SECONDS (all of them with $all). HISTORICAL photos (never tried) are never in here: see historical().
++     *
++     * @return list<int> fmcg_erp_sales.id
++     */
++    public function pending(int $limit = 20, bool $all = false): array
++    {
++        $q = $this->unsentSales()->whereNotNull('d.erp_link_attempted_at');
++        if (!$all) {
++            $before = CarbonImmutable::now('UTC')->subSeconds(self::RETRY_SECONDS)->format('Y-m-d H:i:s');
++            $q->where(fn ($w) => $w->where('d.erp_link_attempted_at', '<', $before)->orWhereNull('d.erp_link_error'));
++        }
++
++        return $q->orderBy('d.updated_at')->limit(max(1, $limit))->pluck('d.erp_sale_id')->map(fn ($v) => (int) $v)->all();
++    }
++
++    /**
++     * Historical photos: ERP sales with a photo that was never tried (taken before this sender was deployed,
++     * or while it was not configured). Sent only by an operator: pushHistorical() after explicit approval.
++     *
++     * @return list<int> fmcg_erp_sales.id, oldest first
++     */
++    public function historical(?int $limit = null): array
++    {
++        $q = $this->unsentSales()->whereNull('d.erp_link_attempted_at')->orderBy('d.updated_at')->orderBy('d.erp_sale_id');
++        if ($limit !== null) {
++            $q->limit(max(1, $limit));
++        }
++        return $q->pluck('d.erp_sale_id')->map(fn ($v) => (int) $v)->all();
++    }
++
++    public function historicalCount(): int
++    {
++        return $this->unsentSales()->whereNull('d.erp_link_attempted_at')->count();
++    }
++
++    /**
++     * The automatic run (schedule and ERP sync), bounded: retries of ERP sales' photos tried after deployment
++     * (keys "sale:<fmcg_erp_sales.id>") and linked England orders' photos (keys "order:<fmcg_orders.id>").
++     * Never sends historical photos. Never throws.
++     */
++    public function pushPending(int $limit = 10, bool $all = false): array
++    {
++        $done = [];
++        if (!$this->enabled()) {
++            return $done;
++        }
++        foreach ($this->pending($limit, $all) as $id) {
++            $done['sale:' . $id] = $this->push($id);
++        }
++        foreach ($this->pendingLinked($limit, $all) as $orderId) {
++            $done['order:' . $orderId] = $this->pushLinked($orderId);
++        }
++        return $done;
++    }
++
++    /** Operator-approved backfill of historical photos, oldest first, at most $limit sales. Never throws. */
++    public function pushHistorical(int $limit): array
++    {
++        $done = [];
++        if (!$this->enabled()) {
++            return $done;
++        }
++        foreach ($this->historical($limit) as $id) {
++            $done['sale:' . $id] = $this->push($id);
++        }
++        return $done;
++    }
++
++    /**
++     * Dry run: every photo side that would be sent, and where to. Reads only; sends and writes nothing.
++     * Groups: "retry" (automatic queue), "historical" (needs --backfill approval), "linked" (linked England
++     * orders, automatic), "selected" (one chosen sale / order, all sides with their state).
++     *
++     * @param array{sale?:int, order?:int} $only one local ERP sale (fmcg_erp_sales.id) or one England order
++     * @return list<array{group:string, kind:string, england_id:int, code:string, invoice_no:string, target_erp_sale_id:int, side:string, sha256:string, file:string, state:string, last_error:?string}>
++     */
++    public function plan(array $only = []): array
++    {
++        $rows = [];
++        $file = function (?string $path): string {
++            $abs = $path ? SlipStorage::absolute($path) : null;
++            return $abs && is_file($abs) ? 'ok ' . filesize($abs) . ' B' : 'MISSING';
++        };
++        $saleIds = isset($only['sale']) ? [(int) $only['sale']] : (isset($only['order']) ? [] : $this->unsentSales()->pluck('d.erp_sale_id')->all());
++        foreach ($saleIds as $localId) {
++            $s = DB::table('fmcg_erp_sales')->where('id', $localId)->first(['id', 'erp_sale_id', 'invoice_no', 'erp_removed_at']);
++            $d = DB::table('fmcg_erp_sale_deliveries')->where('erp_sale_id', $localId)->first();
++            if (!$s) {
++                continue;
++            }
++            $d = $d ? (array) $d : [];
++            $group = isset($only['sale']) ? 'selected' : (($d['erp_link_attempted_at'] ?? null) === null ? 'historical' : 'retry');
++            foreach (ErpSaleRepo::SIDES as $side => $col) {
++                $path = $d[$col['path']] ?? null;
++                $sha = (string) ($d[$col['sha256']] ?? '');
++                $confirmed = $d[$side === 'front' ? 'slip_erp_sha256' : 'builty_back_erp_sha256'] ?? null;
++                $state = $s->erp_removed_at ? 'skip: removed in ERP' : (!$path || $sha === '' ? 'none' : ($confirmed === $sha ? 'unchanged (ERP has it)' : 'would send'));
++                if ($group !== 'selected' && $state !== 'would send') {
++                    continue;
++                }
++                $rows[] = ['group' => $group, 'kind' => 'erp_sale', 'england_id' => (int) $s->id, 'code' => 'Invoice ' . $s->invoice_no,
++                    'invoice_no' => (string) $s->invoice_no, 'target_erp_sale_id' => (int) $s->erp_sale_id, 'side' => $side,
++                    'sha256' => $sha, 'file' => $path ? $file((string) $path) : '-', 'state' => $state, 'last_error' => $d['erp_link_error'] ?? null];
++            }
++        }
++        $links = DB::table('fmcg_order_erp_links');
++        if (isset($only['order'])) {
++            $links->where('order_id', (int) $only['order']);
++        } elseif (isset($only['sale'])) {
++            $links->whereRaw('1 = 0');
++        }
++        foreach ($links->orderBy('id')->get() as $l) {
++            $s = DB::table('fmcg_erp_sales')->where('id', $l->erp_local_id)->first(['erp_sale_id', 'erp_removed_at']);
++            $d = (array) (DB::table('fmcg_order_deliveries')->where('order_id', $l->order_id)->first() ?? []);
++            $own = (array) (DB::table('fmcg_erp_sale_deliveries')->where('erp_sale_id', $l->erp_local_id)->first() ?? []);
++            $code = (string) DB::table('fmcg_orders')->where('id', $l->order_id)->value('code');
++            $stale = !$s || $s->erp_removed_at || (int) $s->erp_sale_id !== (int) $l->erp_sale_id;
++            foreach (ErpSaleRepo::SIDES as $side => $col) {
++                $path = $d[$col['path']] ?? null;
++                $sha = (string) ($d[$col['sha256']] ?? '');
++                $state = $stale ? 'skip: linked ERP sale removed or changed' : (!$path || $sha === '' ? 'none'
++                    : (!empty($own[$col['path']]) ? 'skip: ERP sale has its own photo' : (($l->{$side . '_erp_sha256'} ?? null) === $sha ? 'unchanged (ERP has it)' : 'would send')));
++                if (!isset($only['order']) && $state !== 'would send') {
++                    continue;
++                }
++                $rows[] = ['group' => isset($only['order']) ? 'selected' : 'linked', 'kind' => 'linked_order', 'england_id' => (int) $l->order_id,
++                    'code' => $code, 'invoice_no' => (string) $l->invoice_no, 'target_erp_sale_id' => (int) $l->erp_sale_id, 'side' => $side,
++                    'sha256' => $sha, 'file' => $path ? $file((string) $path) : '-', 'state' => $state, 'last_error' => $l->sync_error];
++            }
++        }
++        return $rows;
++    }
++
++    /**
++     * Send the Builty photos of one LINKED England order (fmcg_orders.id) to the ERP sale it is linked to.
++     * Per side: 'sent' | 'unchanged' | 'none' | 'erp_own' (the ERP sale has its own photo) | 'failed: …'.
++     * Skipped entirely (nothing sent) when there is no link, or the ERP sale is gone or no longer has the
++     * ERP sale id the link was made with. Never throws.
++     */
++    public function pushLinked(int $orderId): array
++    {
++        if (!$this->enabled()) {
++            return ['skipped' => 'not_configured'];
++        }
++        $link = DB::table('fmcg_order_erp_links')->where('order_id', $orderId)->first();
++        if (!$link) {
++            return ['skipped' => 'not_linked'];
++        }
++        $sale = DB::table('fmcg_erp_sales')->where('id', $link->erp_local_id)->first(['id', 'erp_sale_id', 'erp_removed_at']);
++        $now = CarbonImmutable::now('UTC')->format('Y-m-d H:i:s');
++        if (!$sale || $sale->erp_removed_at || (int) $sale->erp_sale_id !== (int) $link->erp_sale_id) {
++            DB::table('fmcg_order_erp_links')->where('id', $link->id)->update([
++                'sync_attempted_at' => $now,
++                'sync_error' => 'The linked ERP invoice is no longer in the ERP feed (removed or changed). Nothing was sent.',
++            ]);
++            return ['skipped' => 'erp_sale_unavailable'];
++        }
++        $d = DB::table('fmcg_order_deliveries')->where('order_id', $orderId)->first();
++        $own = DB::table('fmcg_erp_sale_deliveries')->where('erp_sale_id', $link->erp_local_id)->first();
++        $code = (string) DB::table('fmcg_orders')->where('id', $orderId)->value('code');
++        $out = [];
++        $errors = [];
++        foreach (ErpSaleRepo::SIDES as $side => $col) {
++            $d = $d ? (array) $d : null;
++            $path = $d[$col['path']] ?? null;
++            $sha = (string) ($d[$col['sha256']] ?? '');
++            $confirmedCol = $side . '_erp_sha256';
++            if (!$path || $sha === '') {
++                $out[$side] = 'none';
++                continue;
++            }
++            if ($own && !empty(((array) $own)[$col['path']] ?? null)) {
++                $out[$side] = 'erp_own';
++                continue;
++            }
++            if (($link->{$confirmedCol} ?? null) === $sha) {
++                $out[$side] = 'unchanged';
++                continue;
++            }
++            try {
++                $this->send((int) $sale->erp_sale_id, $side, (string) $path, $sha, (string) ($d[$col['mime']] ?? 'image/jpeg'), $code);
++                DB::table('fmcg_order_erp_links')->where('id', $link->id)->where('erp_local_id', $link->erp_local_id)
++                    ->update([$confirmedCol => $sha]);
++                $out[$side] = 'sent';
++            } catch (Throwable $e) {
++                $errors[] = $side . ': ' . $e->getMessage();
++                $out[$side] = 'failed: ' . $e->getMessage();
++            }
++        }
++        DB::table('fmcg_order_erp_links')->where('id', $link->id)->update([
++            'sync_attempted_at' => $now,
++            'sync_error' => $errors ? mb_substr(implode(' | ', $errors), 0, 500) : null,
++        ]);
++        return $out;
++    }
++
++    /**
++     * Linked England orders with a photo the ERP has not confirmed through the link yet (oldest first),
++     * leaving out sides the ERP sale has its own photo of. A failed one is retried at most every
++     * RETRY_SECONDS (all of them with $all).
++     *
++     * @return list<int> fmcg_orders.id
++     */
++    public function pendingLinked(int $limit = 20, bool $all = false): array
++    {
++        $q = DB::table('fmcg_order_erp_links as l')
++            ->join('fmcg_erp_sales as s', 's.id', '=', 'l.erp_local_id')
++            ->join('fmcg_order_deliveries as d', 'd.order_id', '=', 'l.order_id')
++            ->leftJoin('fmcg_erp_sale_deliveries as own', 'own.erp_sale_id', '=', 'l.erp_local_id')
++            ->whereNull('s.erp_removed_at')
++            ->whereColumn('s.erp_sale_id', 'l.erp_sale_id')
++            ->where(function ($w) {
++                $w->where(fn ($x) => $x->whereNotNull('d.slip_path')->whereNotNull('d.slip_sha256')->whereNull('own.slip_path')
++                    ->where(fn ($y) => $y->whereNull('l.front_erp_sha256')->orWhereColumn('l.front_erp_sha256', '!=', 'd.slip_sha256')))
++                  ->orWhere(fn ($x) => $x->whereNotNull('d.builty_back_path')->whereNotNull('d.builty_back_sha256')->whereNull('own.builty_back_path')
++                    ->where(fn ($y) => $y->whereNull('l.back_erp_sha256')->orWhereColumn('l.back_erp_sha256', '!=', 'd.builty_back_sha256')));
++            });
++        if (!$all) {
++            $before = CarbonImmutable::now('UTC')->subSeconds(self::RETRY_SECONDS)->format('Y-m-d H:i:s');
++            $q->where(fn ($w) => $w->whereNull('l.sync_attempted_at')->orWhere('l.sync_attempted_at', '<', $before)->orWhereNull('l.sync_error'));
++        }
++
++        return $q->orderBy('l.updated_at')->limit(max(1, $limit))->pluck('l.order_id')->map(fn ($v) => (int) $v)->all();
++    }
++
++    private function send(int $erpSaleId, string $side, string $relative, string $sha, string $mime, ?string $sourceRef = null): void
++    {
++        $abs = SlipStorage::absolute($relative);
++        if (!$abs || !is_file($abs)) {
++            throw new \RuntimeException('the stored photo file is missing');
++        }
++        $bytes = (string) file_get_contents($abs);
++        if (!hash_equals($sha, hash('sha256', $bytes))) {
++            throw new \RuntimeException('the stored photo does not match its recorded sha256');
++        }
++        $ext = ['image/png' => 'png', 'image/webp' => 'webp'][$mime] ?? 'jpg';
++        $res = Http::withToken((string) config('fmcg.erp_sales.token'))
++            ->acceptJson()
++            ->timeout(max(5, (int) config('fmcg.erp_sales.timeout', 8) * 2))
++            ->attach('image', $bytes, 'builty-' . $side . '.' . $ext, ['Content-Type' => $mime])
++            ->post($this->url() . '/api/integrations/england/sales/' . $erpSaleId . '/builty/' . $side,
++                // source_ref: the England order number, so the ERP names the photo after the order it came from.
++                ['sha256' => $sha] + ($sourceRef !== null && $sourceRef !== '' ? ['source_ref' => $sourceRef] : []));
++        $json = $res->json();
++        if (!$res->successful() || !is_array($json) || ($json['ok'] ?? null) !== true
++            || strtolower((string) ($json['data']['sha256'] ?? '')) !== $sha) {
++            throw new \RuntimeException('ERP answered HTTP ' . $res->status() . (is_array($json) && isset($json['error']) ? ' (' . mb_substr((string) $json['error'], 0, 120) . ')' : ''));
++        }
++    }
++}
+--- live/./app/Services/ErpSalesSync.php
++++ new/./app/Services/ErpSalesSync.php
+@@ -137,6 +137,13 @@
+                 $this->saveState(['last_reconciled_at' => $this->now()]);
+             }
+             $this->saveState(['last_success_at' => $this->now(), 'last_error' => null]);
++            // Builty photos the ERP does not have yet (an upload while the ERP was unreachable, or an England
++            // order linked to its ERP invoice by staff) — a few per run.
++            try {
++                $summary['builty_linked'] = count(app(ErpBuiltyPush::class)->pushPending(10));
++            } catch (Throwable $e) {
++                report($e);
++            }
+             return $summary;
+         } catch (Throwable $e) {
+             $this->saveState(['last_error' => mb_substr($e->getMessage(), 0, 500)]);
+--- live/./database/migrations/2026_11_12_000001_add_erp_link_state_to_fmcg_erp_sale_deliveries.php
++++ new/./database/migrations/2026_11_12_000001_add_erp_link_state_to_fmcg_erp_sale_deliveries.php
+@@ -0,0 +1,36 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\Schema;
++
++/**
++ * Builty photos of ERP sales → the ERP sale's Attachments (App\Services\ErpBuiltyPush).
++ *
++ * Per side, the sha256 of the image the ERP has confirmed it holds for that sale. A side whose
++ * slip_sha256 / builty_back_sha256 differs from its *_erp_sha256 still has to be sent (new photo,
++ * or the ERP was unreachable), so a retry never sends an image twice and never misses one.
++ * erp_link_error keeps the last failure for support; erp_link_attempted_at paces the retries.
++ *
++ * Additive only: four nullable columns on fmcg_erp_sale_deliveries. No other table, no existing
++ * column or row value changes. Rolling back drops just these.
++ */
++return new class extends Migration
++{
++    public function up(): void
++    {
++        Schema::table('fmcg_erp_sale_deliveries', function (Blueprint $table) {
++            $table->string('slip_erp_sha256', 64)->nullable()->after('slip_sha256');
++            $table->string('builty_back_erp_sha256', 64)->nullable()->after('builty_back_sha256');
++            $table->timestamp('erp_link_attempted_at')->nullable();
++            $table->string('erp_link_error', 500)->nullable();
++        });
++    }
++
++    public function down(): void
++    {
++        Schema::table('fmcg_erp_sale_deliveries', function (Blueprint $table) {
++            $table->dropColumn(['slip_erp_sha256', 'builty_back_erp_sha256', 'erp_link_attempted_at', 'erp_link_error']);
++        });
++    }
++};
+--- live/./database/migrations/2026_11_13_000001_create_fmcg_order_erp_links_table.php
++++ new/./database/migrations/2026_11_13_000001_create_fmcg_order_erp_links_table.php
+@@ -0,0 +1,52 @@
++<?php
++
++use Illuminate\Database\Migrations\Migration;
++use Illuminate\Database\Schema\Blueprint;
++use Illuminate\Support\Facades\Schema;
++
++/**
++ * Explicit link: one England order (fmcg_orders, e.g. ENG-1024) ↔ the ERP sale it was invoiced as
++ * (fmcg_erp_sales, e.g. Invoice 29), so the order's Builty photos also reach that sale in the ERP.
++ *
++ * Why a link at all: a website/admin order and an ERP sale are separate records with nothing in either
++ * system that ties them (the ERP sale carries no England order number). Matching them on customer, phone,
++ * date, total or invoice number would sooner or later attach photos to the wrong invoice, so the link is
++ * made by a staff member in the England Orders app, who picks the ERP invoice and confirms its number.
++ *
++ *  - order_id      fmcg_orders.id                 — UNIQUE: an order is linked to at most one ERP sale
++ *  - erp_local_id  fmcg_erp_sales.id              — UNIQUE: an ERP sale takes photos from at most one order
++ *  - erp_sale_id   the ERP's own sales.id (from its feed) at the time of linking; the photo sender only
++ *                  sends while fmcg_erp_sales still holds this same id for erp_local_id
++ *  - invoice_no    the ERP invoice number the staff member confirmed (shown in the app, kept for audit)
++ *  - front_erp_sha256 / back_erp_sha256: sha256 of the photo the ERP has confirmed for that side via this
++ *                  link — a side is sent only while the order's photo differs (no duplicates on retry)
++ *  - sync_attempted_at / sync_error: last attempt and its failure, for support and retry pacing
++ *
++ * Additive only: one new table. No existing table, column or row is changed. down() drops just it.
++ */
++return new class extends Migration
++{
++    public function up(): void
++    {
++        Schema::create('fmcg_order_erp_links', function (Blueprint $table) {
++            $table->id();
++            $table->unsignedBigInteger('order_id')->unique();
++            $table->unsignedBigInteger('erp_local_id')->unique();
++            $table->unsignedBigInteger('erp_sale_id');
++            $table->string('invoice_no', 60);
++            $table->unsignedBigInteger('linked_by')->nullable();
++            $table->timestamp('linked_at')->nullable();
++            $table->string('front_erp_sha256', 64)->nullable();
++            $table->string('back_erp_sha256', 64)->nullable();
++            $table->timestamp('sync_attempted_at')->nullable();
++            $table->string('sync_error', 500)->nullable();
++            $table->timestamps();
++            $table->index('erp_sale_id');
++        });
++    }
++
++    public function down(): void
++    {
++        Schema::dropIfExists('fmcg_order_erp_links');
++    }
++};
+--- live/./routes/api.php
++++ new/./routes/api.php
+@@ -257,6 +257,11 @@
+     // Legacy (APK 1.1.x): the single "slip" is the Builty FRONT image.
+     Route::post('/orders/{id}/slip', [\App\Http\Controllers\MobileApp\OrderAppController::class, 'uploadSlip'])->whereNumber('id');
+     Route::get('/orders/{id}/slip', [\App\Http\Controllers\MobileApp\OrderAppController::class, 'slip'])->whereNumber('id');
++    // The ERP invoice an England order was billed as (explicit, made by staff): its Builty photos then also
++    // reach that ERP sale. GET shows the link and invoices to pick from; POST links; DELETE unlinks.
++    Route::get('/orders/{id}/erp-link', [\App\Http\Controllers\MobileApp\OrderAppController::class, 'erpLink'])->whereNumber('id');
++    Route::post('/orders/{id}/erp-link', [\App\Http\Controllers\MobileApp\OrderAppController::class, 'linkErp'])->whereNumber('id')->middleware('throttle:30,1');
++    Route::delete('/orders/{id}/erp-link', [\App\Http\Controllers\MobileApp\OrderAppController::class, 'unlinkErp'])->whereNumber('id')->middleware('throttle:30,1');
+ 
+     // Accountrix ERP sales (read-only copy, see App\Services\ErpSalesSync). They appear in GET /orders
+     // with origin "erp"; these act on one of them. Delivery details and Builty images are kept in
+--- live/./routes/console.php
++++ new/./routes/console.php
+@@ -11,3 +11,7 @@
+ // Needs the usual Laravel scheduler cron: * * * * * php artisan schedule:run
+ // Every minute: new ERP invoices reach the app within about a minute.
+ \Illuminate\Support\Facades\Schedule::command('erp:sync-sales')->everyMinute()->withoutOverlapping(5);
++
++// England Staff app: send Builty photos the ERP does not have yet to the ERP sale's Attachments — ERP sales'
++// own photos and photos of England orders staff linked to their ERP invoice (retries earlier failures).
++\Illuminate\Support\Facades\Schedule::command('erp:push-builty')->everyFiveMinutes()->withoutOverlapping();

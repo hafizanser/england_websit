@@ -1,0 +1,126 @@
+/* ============================================================
+   England Orders — polish v3 (20 Nov 2026): Login, Home order cards, Order Detail.
+   Loaded last; presentation only. Payment colours come from the existing --pay-* tokens (premium.css),
+   so light and dark themes both follow. No data, API or payment logic lives here.
+   ============================================================ */
+:root {
+  --pol-ring: 0 0 0 4px rgba(195, 146, 63, 0.22);
+  --pol-field: #fbfaf7;
+  --pol-field-line: #e2dacb;
+  --pol-card-sh: 0 1px 2px rgba(40, 28, 12, 0.05), 0 8px 24px rgba(40, 28, 12, 0.07);
+  --pol-due: #b42318; --pol-due-2: #d1432f; --pol-due-ink: #fff;
+  --pol-part: #c27803; --pol-part-2: #e39a1f; --pol-part-ink: #2b1a00;
+  --pol-paid: #157a45; --pol-paid-2: #23a05e; --pol-paid-ink: #fff;
+}
+:root[data-theme='dark'] {
+  --pol-field: #241d15;
+  --pol-field-line: #3d3226;
+  --pol-card-sh: 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+
+/* ---------------- Login ---------------- */
+.login__stage { padding-bottom: 92px; }
+.login__logo { box-shadow: 0 10px 30px rgba(0, 0, 0, 0.28), 0 0 0 6px rgba(255, 255, 255, 0.06); }
+.login__panel { border-radius: 26px; padding: 26px 20px 22px; gap: 18px; background: var(--c-surface);
+  border: 1px solid var(--c-card-line); box-shadow: 0 2px 4px rgba(40, 28, 12, 0.04), 0 24px 48px rgba(40, 28, 12, 0.14); }
+.login__head { display: grid; gap: 2px; padding-bottom: 4px; }
+.login__head h2 { font-size: 23px; letter-spacing: 0; }
+.login__head h2::after { content: ''; display: block; width: 44px; height: 4px; margin-top: 6px; border-radius: 4px; background: var(--grad-gold, var(--c-accent)); }
+.login__lead { font-size: 13px; line-height: 1.9; }
+.login__field { gap: 8px; }
+.login__field .field__label { font-size: 13.5px; font-weight: 700; color: var(--c-ink); padding-inline-start: 2px; }
+
+.login .control { height: 58px; border-radius: 16px; padding: 0 6px 0 16px; padding-inline: 16px 6px; gap: 12px;
+  background: var(--pol-field); border: 1.5px solid var(--pol-field-line);
+  box-shadow: inset 0 1px 2px rgba(40, 28, 12, 0.04); transition: border-color 160ms var(--ease), box-shadow 160ms var(--ease), background 160ms var(--ease); }
+.login .control__ic { width: 34px; height: 34px; border-radius: 11px; display: grid; place-items: center; flex: none;
+  background: var(--c-surface); color: var(--c-ink-3); box-shadow: 0 0 0 1px var(--pol-field-line); transition: color 160ms, background 160ms; }
+.login .control__input,
+.login .field.is-invalid .control__input,
+.login .control__input:focus { height: 100%; border: 0 !important; outline: 0; box-shadow: none !important; background: transparent !important;
+  font-size: 16.5px; font-weight: 600; letter-spacing: 0.01em; padding: 0; color: var(--c-ink); }
+.login .control__input::placeholder { color: var(--c-ink-3); font-weight: 400; }
+.login .control__btn { width: 44px; height: 44px; border-radius: 12px; color: var(--c-ink-3); flex: none; }
+.login .control__btn:active { background: var(--c-surface-2); }
+.login .control:focus-within { border-color: var(--c-accent); background: var(--c-surface); box-shadow: var(--pol-ring); }
+.login .control:focus-within .control__ic { color: #fff; background: var(--c-primary); box-shadow: none; }
+.login .field.is-invalid .control { border-color: var(--c-danger); background: var(--c-danger-soft); box-shadow: 0 0 0 4px rgba(180, 35, 24, 0.10); }
+.login .field.is-invalid .control__ic { color: var(--c-danger); box-shadow: 0 0 0 1px var(--c-danger-line); }
+.login .field.is-invalid .control:focus-within .control__ic { color: #fff; background: var(--c-danger); box-shadow: none; }
+.login .field.is-invalid .control:focus-within { border-color: var(--c-danger); box-shadow: 0 0 0 4px rgba(180, 35, 24, 0.14); }
+.login .field__error { display: flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 700; color: var(--c-danger); padding-inline-start: 4px; }
+.login__error { display: flex; align-items: flex-start; gap: 8px; margin: 0; padding: 12px 14px; border-radius: 14px;
+  background: var(--c-danger-soft); color: var(--c-danger); border: 1px solid var(--c-danger-line); font-size: 13.5px; font-weight: 700; line-height: 1.9; }
+.login__submit { min-height: 56px; border-radius: 16px; font-size: 17px; font-weight: 800; margin-top: 6px;
+  box-shadow: 0 10px 22px rgba(90, 56, 16, 0.28), inset 0 1px 0 rgba(255, 255, 255, 0.18); transition: transform 120ms var(--ease), box-shadow 120ms; }
+.login__submit:active:not(:disabled) { transform: translateY(1px) scale(0.99); box-shadow: 0 4px 10px rgba(90, 56, 16, 0.24); }
+.login__submit:disabled { opacity: 0.85; }
+.login__help { justify-content: center; margin: 0; font-size: 12.5px; color: var(--c-ink-3); }
+.login__foot { padding-bottom: calc(var(--safe-bottom, 0px) + 18px); }
+/* keyboard open: keep the form and its button in view */
+html.kb-open .login__stage { padding-bottom: 72px; }
+html.kb-open .login__panel { scroll-margin-bottom: 24px; }
+@media (max-height: 640px) { .login__stage { padding-bottom: 76px; } .login__panel { gap: 14px; padding-top: 20px; } }
+
+/* ---------------- Home: the whole order card is one tap target ---------------- */
+.ocard { cursor: pointer; -webkit-tap-highlight-color: transparent; transition: transform 140ms var(--ease), box-shadow 140ms var(--ease), background 140ms; }
+.ocard:active:not(:has(button:active, a:active)) { transform: scale(0.985); box-shadow: 0 1px 2px rgba(40, 28, 12, 0.08); }
+.ocard__hit { cursor: pointer; }
+.ocard__hit:focus-visible { outline: 3px solid var(--c-accent); outline-offset: 2px; border-radius: 16px; }
+.ocard__expand { display: flex; align-items: center; justify-content: center; gap: 6px; width: calc(100% - 24px); margin: 2px 12px 8px; min-height: 40px;
+  border-radius: 12px; border: 1px dashed var(--c-card-line); background: transparent; color: var(--c-ink-2); font: inherit; font-size: 13px; font-weight: 700; cursor: pointer; }
+.ocard__expand:active { background: var(--c-surface-2); }
+.ocard__expand .ocard__chev { display: inline-grid; transition: transform 200ms var(--ease); }
+.ocard__expand[aria-expanded='true'] .ocard__chev { transform: rotate(180deg); }
+
+/* payment status on the card: a solid, colour-coded pill + a matching edge stripe */
+.ocard[data-pay] { border-inline-start-width: 5px; }
+.ocard--pay-pending { border-inline-start-color: var(--pol-due) !important; }
+.ocard--pay-partial { border-inline-start-color: var(--pol-part) !important; }
+.ocard--pay-paid { border-inline-start-color: var(--pol-paid) !important; }
+.ocard .paybadge { height: 30px; padding: 0 12px; gap: 6px; font-size: 13px; border: 0; box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12); }
+.ocard .paybadge--pending { background: linear-gradient(180deg, var(--pol-due-2), var(--pol-due)); color: var(--pol-due-ink); }
+.ocard .paybadge--partial { background: linear-gradient(180deg, var(--pol-part-2), var(--pol-part)); color: var(--pol-part-ink); }
+.ocard .paybadge--paid { background: linear-gradient(180deg, var(--pol-paid-2), var(--pol-paid)); color: var(--pol-paid-ink); }
+
+/* ---------------- Order Detail ---------------- */
+.dsum { border-radius: 26px; padding: 20px 16px 16px; display: grid; gap: 14px; }
+.dsum__name { font-size: 20px; }
+.dsum__stats { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+.dsum__stats > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 8px 14px; min-height: 52px; }
+.dsum__stats > div:nth-child(3) { grid-column: 1 / -1; }
+.dsum__stats dt { font-size: 12.5px; line-height: 1.9; flex: none; }
+.dsum__stats dd { font-size: 17px; margin: 0; line-height: 1.4; text-align: end; }
+
+/* payment panel: the status colour fills the whole panel */
+.paybanner { position: relative; z-index: 1; display: flex; align-items: center; gap: 14px; padding: 14px 16px; border-radius: 18px; overflow: hidden;
+  box-shadow: 0 10px 24px rgba(0, 0, 0, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.2); }
+.paybanner::after { content: ''; position: absolute; inset: -40px -30px auto auto; width: 140px; height: 140px; border-radius: 50%;
+  background: rgba(255, 255, 255, 0.10); pointer-events: none; }
+.paybanner--pending { background: linear-gradient(135deg, var(--pol-due-2) 0%, var(--pol-due) 60%, #8f1a12 100%); color: var(--pol-due-ink); }
+.paybanner--partial { background: linear-gradient(135deg, #f0ae35 0%, var(--pol-part-2) 45%, var(--pol-part) 100%); color: var(--pol-part-ink); }
+.paybanner--paid { background: linear-gradient(135deg, var(--pol-paid-2) 0%, var(--pol-paid) 60%, #0f5c33 100%); color: var(--pol-paid-ink); }
+.paybanner__ic { flex: none; width: 52px; height: 52px; border-radius: 16px; display: grid; place-items: center;
+  background: rgba(255, 255, 255, 0.2); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.28); }
+.paybanner--partial .paybanner__ic { background: rgba(255, 255, 255, 0.32); }
+.paybanner__txt { position: relative; z-index: 1; display: grid; gap: 2px; min-width: 0; flex: 1; }
+.paybanner__en { font-family: var(--f-num); font-size: 11.5px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.9; text-align: start; }
+.paybanner__title { font-size: 22px; font-weight: 800; line-height: 1.75; overflow-wrap: anywhere; }
+.paybanner__note { font-size: 12.5px; line-height: 1.9; opacity: 0.92; }
+@media (max-width: 360px) { .paybanner { gap: 10px; padding: 12px; } .paybanner__ic { width: 44px; height: 44px; } .paybanner__title { font-size: 19px; } }
+
+/* cards below the summary: one consistent, calmer surface */
+.od-card, .od-hero { border-radius: 22px; box-shadow: var(--pol-card-sh); border-color: var(--c-card-line); }
+.od-head { padding-bottom: 10px; margin-bottom: 6px; border-bottom: 1px solid var(--c-card-line-soft); }
+.od-head h3 { font-size: 16.5px; font-weight: 800; }
+.od-head__ic { width: 34px; height: 34px; border-radius: 11px; background: var(--c-primary-soft); color: var(--c-primary); box-shadow: inset 0 0 0 1px var(--c-primary-line); }
+.od-fact { padding: 10px 0; }
+.od-fact__k { font-size: 13px; }
+.od-fact__v { font-size: 15px; }
+.od-cust__name { font-size: 18px; }
+.od-callbtn { min-height: 52px; border-radius: 16px; font-weight: 800; }
+
+/* long city / adda names: one tidy line, each part shortened with "…" (the full text is on the details screen) */
+.ocard__city { height: auto; min-height: 26px; max-width: 100%; flex-wrap: nowrap; overflow: hidden; line-height: 1.7; }
+.ocard__city > * { flex: none; }
+.ocard__city > .ocard__cityname, .ocard__city > .ocard__adda { flex: 0 1 auto; min-width: 2.5em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

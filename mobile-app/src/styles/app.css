@@ -116,7 +116,6 @@ button:disabled { cursor: not-allowed; }
   display: grid; place-items: center; background: var(--c-danger); color: #fff; font-size: 11.5px; border: 2px solid #b98a44; }
 
 /* ---------- Orders: header scrolls away, the tab bar stays ---------- */
-.screen--orders .appbar--home { position: relative; }
 
 /* Segmented order tabs, pinned to the top of the screen while the list scrolls. */
 .segbar { position: sticky; top: 0; z-index: 25; padding: calc(var(--safe-top) + 10px) var(--gutter) 10px;
@@ -161,11 +160,6 @@ button:disabled { cursor: not-allowed; }
 .listhead__count .num { font-size: 16px; font-weight: 800; line-height: 1; }
 .listhead__count span:last-child { font-size: 12.5px; font-weight: 700; line-height: 1; padding-top: 3px; }
 
-/* Switching tabs: the new list slides in from the side of the tab that was chosen. */
-.olist--from-left { animation: list-from-left 0.24s var(--ease) both; }
-.olist--from-right { animation: list-from-right 0.24s var(--ease) both; }
-@keyframes list-from-left { from { opacity: 0; transform: translateX(-18px); } to { opacity: 1; transform: none; } }
-@keyframes list-from-right { from { opacity: 0; transform: translateX(18px); } to { opacity: 1; transform: none; } }
 
 .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px var(--gutter) 0; }
 .chip { height: 36px; display: inline-flex; align-items: center; gap: 6px; padding: 0 12px; border-radius: var(--r-pill);

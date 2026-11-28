@@ -9,4 +9,8 @@ Artisan::command('inspire', function () {
 
 // England Staff app: copy new/changed Accountrix ERP sales (no-op until ERP_SALES_URL/TOKEN are set).
 // Needs the usual Laravel scheduler cron: * * * * * php artisan schedule:run
-\Illuminate\Support\Facades\Schedule::command('erp:sync-sales')->everyFiveMinutes()->withoutOverlapping();
+// Every minute: new ERP invoices reach the app (and its push / inbox) within about a minute.
+\Illuminate\Support\Facades\Schedule::command('erp:sync-sales')->everyMinute()->withoutOverlapping(5);
+
+// England Staff app: link Builty photos of ERP sales to the ERP sale's Attachments when an earlier send failed.
+\Illuminate\Support\Facades\Schedule::command('erp:push-builty')->everyFiveMinutes()->withoutOverlapping();

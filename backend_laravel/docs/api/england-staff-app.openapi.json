@@ -31,6 +31,10 @@
     {
       "name": "ERP sales",
       "description": "Accountrix ERP sales shown in the staff app (read-only copy + app-only delivery fields)."
+    },
+    {
+      "name": "ERP invoice link",
+      "description": "Explicit link between an England order (ENG-xxxx) and the ERP invoice it was billed as. Only a linked order's Builty photos reach that ERP sale (one attachment per side, sha256-checked, never duplicated). Nothing is matched automatically by customer, phone, date, total or invoice number. `sync` per side: none | sent | pending | failed | erp_own (the ERP invoice has its own photo of that side, which wins)."
     }
   ],
   "paths": {
@@ -922,7 +926,7 @@
             }
           }
         },
-        "description": "`total` is the website order total (`total_scope: order`)."
+        "description": "`total` is the website order total (`total_scope: order`). `data.order.erp_link` is the ERP invoice the order is linked to (null = not linked; its Builty photos then stay on the order only), with each side's `sync` state."
       }
     },
     "/app/orders/{id}/delivery": {
@@ -2665,6 +2669,340 @@
                   "code": 410,
                   "data": {
                     "reason": "image_replaced"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/app/orders/{id}/erp-link": {
+      "get": {
+        "tags": [
+          "ERP invoice link"
+        ],
+        "summary": "The order's ERP invoice link and invoices to pick from",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "fmcg_orders.id of a website / admin order (origin `website`)."
+          },
+          {
+            "name": "q",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Find an invoice by number (exact / start) or customer name / phone. Only to find — linking needs the invoice number confirmed."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Link",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                "example": {
+                  "error": false,
+                  "message": "ERP invoice link retrieved.",
+                  "code": 200,
+                  "data": {
+                    "order_id": 24,
+                    "order_code": "ENG-1024",
+                    "erp_link": null,
+                    "candidates": [
+                      {
+                        "id": 1,
+                        "invoice_no": "29",
+                        "customer_name": "Abdullah",
+                        "customer_phone": "03309811234",
+                        "city": "Peshawar",
+                        "sale_date": "2026-11-12",
+                        "total": 50000,
+                        "linked_here": false
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Sign in again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                "example": {
+                  "error": true,
+                  "message": "Sign in again.",
+                  "code": 401,
+                  "data": {
+                    "reason": "unauthenticated"
+                  }
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Order not found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                "example": {
+                  "error": true,
+                  "message": "Order not found.",
+                  "code": 404,
+                  "data": {
+                    "reason": "order_not_found"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "ERP invoice link"
+        ],
+        "summary": "Link the order to one ERP invoice (then its Builty photos are sent there)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "fmcg_orders.id of a website / admin order (origin `website`)."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "order_code",
+                  "erp_sale",
+                  "invoice_no"
+                ],
+                "properties": {
+                  "order_code": {
+                    "type": "string",
+                    "example": "ENG-1024",
+                    "description": "Must be this order's code."
+                  },
+                  "erp_sale": {
+                    "type": "integer",
+                    "description": "`candidates[].id` (England's id of the ERP sale)."
+                  },
+                  "invoice_no": {
+                    "type": "string",
+                    "example": "29",
+                    "description": "Must equal that sale's ERP invoice number (the staff member's confirmation)."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Linked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                "example": {
+                  "error": false,
+                  "message": "Order linked to the ERP invoice.",
+                  "code": 201,
+                  "data": {
+                    "order_id": 24,
+                    "order_code": "ENG-1024",
+                    "erp_link": {
+                      "erp_sale": 1,
+                      "invoice_no": "29",
+                      "customer_name": "Abdullah",
+                      "total": 50000,
+                      "sale_date": "2026-11-12",
+                      "linked_at": "2026-11-13T09:00:00+00:00",
+                      "erp_unavailable": false,
+                      "sync": {
+                        "front": "sent",
+                        "back": "pending"
+                      },
+                      "sync_error": null
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Already linked to this invoice (idempotent)"
+          },
+          "404": {
+            "description": "That ERP invoice is not in the app (or was removed in the ERP). Pull to refresh and try again.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                "example": {
+                  "error": true,
+                  "message": "That ERP invoice is not in the app (or was removed in the ERP). Pull to refresh and try again.",
+                  "code": 404,
+                  "data": {
+                    "reason": "sale_not_found"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "The invoice number does not match the chosen ERP invoice. Nothing was linked. (Also: order_mismatch, order_linked, sale_linked.)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                "example": {
+                  "error": true,
+                  "message": "The invoice number does not match the chosen ERP invoice. Nothing was linked. (Also: order_mismatch, order_linked, sale_linked.)",
+                  "code": 409,
+                  "data": {
+                    "reason": "invoice_mismatch"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Choose the ERP invoice and confirm its number.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                "example": {
+                  "error": true,
+                  "message": "Choose the ERP invoice and confirm its number.",
+                  "code": 422,
+                  "data": {
+                    "reason": "validation"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "ERP invoice link"
+        ],
+        "summary": "Unlink (nothing is deleted in the ERP)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "fmcg_orders.id of a website / admin order (origin `website`)."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "order_code"
+                ],
+                "properties": {
+                  "order_code": {
+                    "type": "string",
+                    "example": "ENG-1024"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "description": "Photos the ERP already received stay on that ERP invoice; `sent_to_erp` lists those sides so they can be removed in the ERP if the link was wrong.",
+        "responses": {
+          "200": {
+            "description": "Unlinked",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                "example": {
+                  "error": false,
+                  "message": "Order unlinked from ERP invoice 29.",
+                  "code": 200,
+                  "data": {
+                    "order_id": 24,
+                    "order_code": "ENG-1024",
+                    "erp_link": null,
+                    "unlinked_invoice_no": "29",
+                    "sent_to_erp": [
+                      "front"
+                    ]
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "This does not belong to order ENG-1024. Nothing was saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Envelope"
+                },
+                "example": {
+                  "error": true,
+                  "message": "This does not belong to order ENG-1024. Nothing was saved.",
+                  "code": 409,
+                  "data": {
+                    "reason": "order_mismatch"
                   }
                 }
               }

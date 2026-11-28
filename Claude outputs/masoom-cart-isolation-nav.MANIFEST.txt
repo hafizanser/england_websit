@@ -1,0 +1,29 @@
+Masoom cart isolation + bottom navigation — patch manifest
+Patch: masoom-cart-isolation-nav.patch  (sha256 6432e2b49e66e3faded2377e6026e590f8b2cc6da37ffdd2eca130039a24a55d, 62916 bytes)
+Generated 2026-11-13 11:43 PKT from: original masoom-App\src  ->  final tested files (read back from the PC)
+Apply from masoom-App\ with:  git apply --check masoom-cart-isolation-nav.patch   (or: patch -p1 < masoom-cart-isolation-nav.patch)
+Tested: vitest 40/40 files, 467/467 tests (original code: 37/37, 436/436); vite production build OK
+
+Status  File (relative to masoom-App\)                     sha256 of resulting file
+MOD     src\App.jsx                                        13fa8c423ab75075aa60c4c01829461f3e4ce9857de9942b80b0ecb74eb93ca5
+NEW     src\components\nav\BottomNav.jsx                   514d35a09d3d801c3f7ca348e285646326fd00fbfd6aad7632762a5e77083fb5
+NEW     src\components\nav\BottomNav.test.jsx              198c64098d88bf158454ad319c9c267beaf2f89f4644d0bc21e77fb2f78d839e
+MOD     src\components\sheets\FormSheets.jsx               4aaa9eba72897cf91d5ae825241d013f2baaa0b1cfb8ec7faf318a5a713500be
+MOD     src\components\shell\AppShell.jsx                  82581e9309b520c6aff0d6879ed30ec9b67c94b0de95359270a4f9d51f1a9eb8
+MOD     src\components\shell\TabBar.jsx                    51485964acdeaac33a1ef064481e6376eff3c967cce7482db8808f684f57b11d
+MOD     src\data\gates.js                                  2db1c9f4e88c78e6937848bdd17a177f8182115ea2578200f93d3985d57f218d
+MOD     src\hooks\useFavouritesSync.js                     aa2178cb86445a555905e20087ed54645bd2e0ba874eef327aa0903a4198aec3
+MOD     src\hooks\useOrderSync.js                          66a988c991c304c805548531181a9a77f8ff0ec4d5f753a393712df71980239e
+NEW     src\hooks\useShop.cart-session.test.jsx            463bbe746cb9984fccf949b11b5531834232d5437827994fc4dc1a704b69f75c
+MOD     src\hooks\useShop.jsx                              73ccfcb6fe47075cf5723b1fda2f8dc7583ad6968fce7a9022dfc6e6c1e91559
+MOD     src\screens\Cart.jsx                               73800d55c5024b03b830e840caf357973d64597306757a31c6572dcae24e59dc
+MOD     src\screens\Checkout.jsx                           5d3720117170f3f778cc627121e95cbbe0782f5f5047030a3aef10d14799aaf4
+MOD     src\screens\Notifications.jsx                      d50fc6c09f6fb15a0c79d2604c8e84a26ec0719ec04474c4b48ecaa743c0450d
+MOD     src\screens\Orders.jsx                             4b613bc40e3e0ed6727555e4d8eade747ebd883f2f518062dcd61c2db4a3448e
+NEW     src\state\store.cart-session.test.js               ca6a01ec5f1497090d5253d9b45bfbb210c0ef20ee3ad6a11d8dfa6ba9a633a0
+MOD     src\state\store.isolation.test.js                  6056c8cd08ef14a2cf22d3f695a11f20a15a1f8ddb0ac3c4e33c87430ab4c8d0
+MOD     src\state\store.jsx                                2758894a97022ba8cdadc31466ab994ac21c97324190eadf1e5ceef0a5a5d48c
+MOD     src\styles\shell.css                               14d82cf5a04129cc3aa9d55ace8d92dac27bbf6d604e6ece79d6594a91abf382
+MOD     src\styles\tokens.css                              1ed591d15069b58c37c2ff6ed8d213385d8eb0f06a586b9eb79236c65f7eb049
+
+16 modified, 4 new. No other files differ (no .env, keys, backend, fixtures, assets, build files).

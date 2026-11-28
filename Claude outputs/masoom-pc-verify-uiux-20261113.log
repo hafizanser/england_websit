@@ -1,0 +1,521 @@
+===== Masoom PC verification  Fri 11/13/2026 13:12:43.82
+[cwd] C:\Users\shan-e-ulfat\Documents\GitHub\aacountrix_erp\aacountrix_erp\masoom-App
+----- tools
+v24.16.0
+11.13.0
+git version 2.55.0.windows.3
+----- git (masoom-App submodule) BEFORE
+C:/Users/shan-e-ulfat/Documents/GitHub/aacountrix_erp/aacountrix_erp/masoom-App
+HEAD
+HEAD b8f419fd49d3f101cdb73a00978de772d740c1c0  2026-11-13 12:10:45 +0500  commit
+## HEAD (no branch)
+ M src/screens/Collections.jsx
+ M src/screens/Orders.jsx
+ M src/styles/screens.css
+ M src/styles/shell.css
+?? src/ui-consistency.test.js
+----- git diff --stat (source only)
+ src/screens/Collections.jsx |  2 +-
+ src/screens/Orders.jsx      |  2 +-
+ src/styles/screens.css      | 13 +++++++++++--
+ src/styles/shell.css        |  8 ++++++--
+ 4 files changed, 19 insertions(+), 6 deletions(-)
+----- git (parent ERP repo, masoom-App entry only)
+main
+PARENT HEAD 08dc23c77ea3761d9003fb7337a019816c3a94d3  2026-11-13 12:24:56 +0500  commit
+ m masoom-App
+----- env files present (names only, values not read)
+present: .env.local
+present: .env.android
+present: .env.android.local
+----- APK BEFORE
+SHA256 hash of build-output\masoom-app-1.0.8-build9-debug-20261112-192904.apk:
+5b03918f360b0aba89876a7df66a11e19fe4c350f9cce52cd63a586fbad98d20
+CertUtil: -hashfile command completed successfully.
+size=7229230 modified=11/12/2026 07:32 PM
+----- copy current dist\ aside before the build replaces it
+
+
+------------------------------------------------------------------------------
+
+               Total    Copied   Skipped  Mismatch    FAILED    Extras
+    Dirs :         2         2         0         0         0         0
+   Files :       234       234         0         0         0         0
+   Bytes :    3.54 m    3.54 m         0         0         0         0
+   Times :   0:00:02   0:00:02                       0:00:00   0:00:00
+
+
+   Speed :             1639539 Bytes/sec.
+   Speed :              93.815 MegaBytes/min.
+   Ended : Friday, November 13, 2026 1:13:01 PM
+
+===== npm test  START 13:13:01.66
+
+> masoom-wholesale-app@1.0.0 test
+> vitest run
+
+
+ RUN  v5.0.5 C:/Users/shan-e-ulfat/Documents/GitHub/aacountrix_erp/aacountrix_erp/masoom-App
+
+ ✓ src/lib/home-all-products.test.js (8 tests) 12685ms
+   ✓ Home product grid = app/home all_products (8)
+     ✓ holds every all_products row, in order, with no duplicates and nothing extra 9066ms
+     ✓ keeps app/home's id, name, picture and price on every card 571ms
+     ✓ takes the selling tiers and stock from app/catalog for the same product 495ms
+     ✓ still draws every product, sellable by the unit and openable, while app/catalog is down 330ms
+     ✓ never replaces app/home products with app/catalog or bundled ones 472ms
+     ✓ is empty (never a fallback list) when app/home sends no products 493ms
+     ✓ keeps the last app/home products on screen when a later refresh fails 963ms
+ ✓ src/lib/content.offers.test.js (13 tests) 15006ms
+   ✓ liveOffers (4)
+     ✓ keeps an active offer, including one ending today and one with no end date 9472ms
+     ✓ drops ended, upcoming and unflagged offers 569ms
+     ✓ drops a cached offer whose end date has passed since it was stored, even if it still says active 424ms
+     ✓ reads an older server, which sends only `expired` 428ms
+   ✓ the store (6)
+     ✓ starts with no offers at all — nothing compiled into the build 353ms
+     ✓ shows only the live offers app/home sends in active_offers 748ms
+     ✓ takes an empty answer as "no live offer" instead of keeping an older list 401ms
+     ✓ falls back to app/offers, narrowing an older server's list by `expired` 454ms
+     ✓ says it failed, and shows no offer, when app/home and app/offers both fail 910ms
+     ✓ keeps a cached live offer while offline, marked cached, but never an ended one 352ms
+   ✓ live classification (12 Nov 2026) (3)
+     ✓ with zero live offers, both are empty and the state is live (the empty state, not a spinner) 306ms
+ ✓ src/lib/home-api.integration.test.js (12 tests) 15987ms
+   ✓ the main Home screen draws from GET /api/v1/app/home (4)
+     ✓ requests /api/v1/app/home when the app opens 10378ms
+     ✓ takes the shortcuts and the category tiles from the Home response, not the catalogue 564ms
+     ✓ exposes all five sections and the five shortcuts with the counts the ERP sent 521ms
+     ✓ keeps the catalogue screens on GET /api/v1/app/catalog 366ms
+   ✓ signed in and signed out (2)
+     ✓ sends the customer token on app/home only, and fills میری لسٹ and دوبارہ خریدیں from it 429ms
+     ✓ drops the account shelves at once on sign-out, and never writes them to the cache 560ms
+   ✓ when app/home fails (3)
+     ✓ draws no Home grid from app/catalog: Home says it failed and offers a retry 314ms
+     ✓ keeps the last Home answer when a later app/home call fails 1011ms
+     ✓ draws the cached Home answer on the next launch when the server cannot be reached 740ms
+   ✓ Home images are exactly the URLs app/home sends (3)
+     ✓ never puts a catalogue picture on a Home tile, even when the catalogue has one for the same category 347ms
+     ✓ treats empty, null, relative and non-http image values as "no picture" 447ms
+ ✓ src/lib/erp.checkout-headers.test.js (5 tests) 4881ms
+   ✓ submitOrder — headers that reach /api/app-orders (5)
+     ✓ sends the app token in Authorization and X-Api-Token, to the live ERP path 3003ms
+     ✓ adds the signed-in shopkeeper's token in its own header, never in Authorization 462ms
+     ✓ a build with no token stops before the network with code "config" (the not-connected toast) 566ms
+     ✓ the server's 401 "Missing API token" surfaces as a 401 ErpError, not as a placed order 357ms
+     ✓ the token never appears in the request URL 419ms
+ ✓ src/lib/content.cache.test.js (8 tests) 11012ms
+   ✓ the persisted copy (2)
+     ✓ paints before the network answers, marked as cached 6812ms
+     ✓ is written after a confirmed load, with the time it was confirmed, and read first next session 1304ms
+   ✓ arrival (2)
+     ✓ folds each answer in as it lands instead of waiting for the slowest 1068ms
+     ✓ a carousel that answered before a failed catalogue does not mark the cached prices as today's 344ms
+   ✓ one load at a time (2)
+     ✓ sends the four calls once however many screens ask during the load 434ms
+     ✓ whenContentIdle waits for the load in flight and is settled afterwards, even after a failure 309ms
+   ✓ re-asking (2)
+     ✓ reloadContent asks now whatever the age — pull-to-refresh and "try again" 407ms
+ ✓ src/lib/live-erp.regression.test.js (16 tests) 13939ms
+   ✓ the live ERP content reaches the screens with its pictures (5)
+     ✓ loads the ERP catalogue, not the bundled one 6339ms
+     ✓ gives every one of the 102 products its ERP photo on cards and on the detail page 1064ms
+     ✓ does not build the Home grid from app/catalog when app/home predates the grid contract 585ms
+     ✓ feeds New Items from newItemIds and leaves Back in Stock empty because the ERP sent none 495ms
+     ✓ shows the five ERP banners, and none of the 13 published offers because every one had ended 465ms
+   ✓ a photo the screen was handed is never hidden by an older catalogue copy (4)
+     ✓ uses the image of the object itself (detail answer, order snapshot, list row) 453ms
+     ✓ refreshes the held copy when a fresh answer carries the photo, keeping its other fields 328ms
+     ✓ does not wipe a held photo with an answer that has none 976ms
+     ✓ falls back to the placeholder only when no source has a photo 306ms
+   ✓ banner destinations (3)
+     ✓ follows the destinations the live banners carry 447ms
+     ✓ accepts every kind of screen the ERP can link a banner to 302ms
+   ✓ Home drawn from app/home alone (4)
+     ✓ opens the نئی اشیاء shelf from app/home, with products that can be opened before the catalogue arrives 429ms
+     ✓ sends the signed-in customer token on app/home only, and never writes the account shelves to the cache 766ms
+     ✓ follows the destination app/home resolved, and none for a banner without one 408ms
+ ✓ src/lib/detail.shapes.test.js (7 tests) 2618ms
+   ✓ fetchProduct (3)
+     ✓ reads the flat shape into the screen product with its rail 2552ms
+ ✓ src/lib/content.link.test.js (5 tests) 8373ms
+   ✓ erpLink (5)
+     ✓ is unknown before anything has been asked 6092ms
+     ✓ is down with server_unreachable when every call was refused at the socket 745ms
+     ✓ is down with network when the handset itself is offline 453ms
+     ✓ is up, not down, when the server answered even if it refused everything 772ms
+ ✓ src/lib/auth.test.js (8 tests) 1659ms
+   ✓ sendOtp — what reaches the ERP (4)
+     ✓ POSTs multipart form-data to /api/v1/auth/otp/send with the app token 1377ms
+ ✓ src/screens/BackInStock.restock-flow.test.jsx (2 tests) 1080ms
+   ✓ Back in Stock — out of stock, restocked, refreshed, shown, opened, added (2)
+     ✓ runs the whole sequence against the ERP responses 1041ms
+ ✓ src/components/HomeSections.test.jsx (4 tests) 817ms
+   ✓ the five sections (3)
+     ✓ signed out: new items as a product rail, account shelves and offers as an invitation, back in stock empty 475ms
+ ✓ src/screens/Notifications.render.test.jsx (9 tests) 555ms
+   ✓ whenLabel (1)
+     ✓ says today / yesterday with the time, older rows with the day and date 310ms
+ ✓ src/hooks/useImgSrc.test.js (15 tests) 1560ms
+   ✓ loadImageBlob (11)
+     ✓ in a browser (3)
+       ✓ fetches an address once and hands every caller the same blob url 680ms
+ ✓ src/hooks/useShop.stock.test.jsx (11 tests) 1111ms
+   ✓ the product card stepper (the screen in the bug report) (3)
+     ✓ below the stock: + enabled, no note 616ms
+ ✓ src/screens/Offers.render.test.jsx (7 tests) 364ms
+ ✓ src/lib/auth.phone-change.test.js (1 test) 479ms
+   ✓ changePhoneVerify (1)
+     ✓ hands the flat customer fields and the two counters to the screen as sent 456ms
+ ✓ src/screens/Home.render.test.jsx (11 tests) 293ms
+ ✓ src/components/shell/TabBar.test.jsx (5 tests) 377ms
+ ✓ src/lib/notifications.test.js (12 tests) 1144ms
+   ✓ fetchNotifications (6)
+     ✓ GETs auth/notifications with the customer token and maps the live row shape 764ms
+ ✓ src/hooks/useShop.cart-session.test.jsx (4 tests) 371ms
+ ✓ src/state/store.cart-session.test.js (22 tests) 211ms
+ ✓ src/lib/catalog.index.test.js (29 tests) 176ms
+ ✓ src/lib/catalog.product-model.test.js (20 tests) 174ms
+ ✓ src/lib/netcheck.test.js (22 tests) 322ms
+ ✓ src/lib/stockLimit.test.js (13 tests) 347ms
+ ✓ src/lib/imageDiag.test.js (5 tests) 152ms
+ ✓ src/lib/erp.order-payload.test.js (15 tests) 363ms
+ ✓ src/lib/orders.shapes.test.js (7 tests) 200ms
+ ✓ src/lib/payment.test.js (7 tests) 94ms
+ ✓ src/lib/inbox.test.js (15 tests) 167ms
+ ✓ src/components/fallbacks.test.jsx (4 tests) 378ms
+ ✓ src/lib/memo.test.js (5 tests) 158ms
+ ✓ src/lib/lists.test.js (4 tests) 110ms
+ ✓ src/lib/stockAlert.test.js (6 tests) 86ms
+ ✓ src/lib/catalog.pricing.test.js (20 tests) 195ms
+ ✓ src/components/nav/BottomNav.test.jsx (4 tests) 193ms
+ ✓ src/screens/Category.hero.test.jsx (4 tests) 134ms
+ ✓ src/lib/catalog.search.test.js (3 tests) 81ms
+ ❯ src/ui-consistency.test.js (0 test)
+ ✓ src/state/store.isolation.test.js (3 tests) 69ms
+ ✓ src/lint.hooks-imported.test.js (96 tests) 797ms
+
+⎯⎯⎯⎯⎯⎯ Failed Suites 1 ⎯⎯⎯⎯⎯⎯⎯
+
+ FAIL  src/ui-consistency.test.js [ src/ui-consistency.test.js ]
+Error: ENOENT: no such file or directory, scandir 'C:\C:\Users\shan-e-ulfat\Documents\GitHub\aacountrix_erp\aacountrix_erp\masoom-App\src\'
+ ❯ files src/ui-consistency.test.js:14:24
+     12|
+     13| const ROOT = new URL('.', import.meta.url).pathname;
+     14| const files = (dir) => readdirSync(dir).flatMap((f) => { const p = joi…
+       |                        ^
+     15| const sources = files(ROOT).filter((f) => /\.jsx$/.test(f) && !/\.test…
+     16| // Strip comments so a symbol used to describe a control in a comment …
+ ❯ src/ui-consistency.test.js:15:17
+
+⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯⎯[1/1]⎯
+
+
+ Test Files  1 failed | 40 passed (41)
+      Tests  467 passed (467)
+   Start at  13:13:15
+   Duration  115.52s (import 50%, tests 45%, transform 3%, worker 2%)
+
+     Import  328 modules were evaluated 1809 times · 109.27s total, 50% of tracked time
+             ~19.45s faster with isolate: false — shared modules are evaluated once per worker instead of once per file
+             learn more: https://vitest.dev/guide/improving-performance#test-isolation
+
+TEST_EXIT=1
+===== npm test  END 13:15:11.99
+===== npm run build  START 13:15:12.07
+
+> masoom-wholesale-app@1.0.0 build
+> vite build
+
+vite v8.3.5 building client environment for production...
+transforming...
+✓ 350 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/index.html                                                    0.63 kB │ gzip:   0.40 kB
+dist/assets/brand_econo-qP-rlUI2.webp                              1.28 kB
+dist/assets/sh_dove-2-BMTYYyI7.webp                                1.39 kB
+dist/assets/tile_reorder-BPNH7iw6.webp                             1.47 kB
+dist/assets/tile_backinstock-DsuIo-i1.webp                         1.49 kB
+dist/assets/sh_dove-3-C-FOTz2G.webp                                1.59 kB
+dist/assets/tile_newitems-LcPyLrEs.webp                            1.62 kB
+dist/assets/pc_af40-3-Pgd7owKl.webp                                1.66 kB
+dist/assets/tile_colddrinks-Cu5rP489.webp                          1.86 kB
+dist/assets/tile_juices-C59KJT4H.webp                              1.99 kB
+dist/assets/brand_dollar-i2qgCDRR.webp                             2.10 kB
+dist/assets/tile_shampoo-fhygC0Yt.webp                             2.11 kB
+dist/assets/brand_alqasim-wKGkuIdf.webp                            2.14 kB
+dist/assets/tile_cigarettes-DHS0toD4.webp                          2.17 kB
+dist/assets/brand_tajir-B9XgfUrh.webp                              2.43 kB
+dist/assets/tile_mylist-qJlHkoj2.webp                              2.62 kB
+dist/assets/tile_detergent-daS-SjhD.webp                           2.63 kB
+dist/assets/brand_english-DDMnSpWI.webp                            2.68 kB
+dist/assets/hc_air_havoc-DN0ZeMUZ.webp                             2.70 kB
+dist/assets/tile_tea-90QkMcoV.webp                                 2.70 kB
+dist/assets/tile_soap-DlJaRQPa.webp                                2.71 kB
+dist/assets/tile_dairy-CMPYD54I.webp                               2.72 kB
+dist/assets/pc_af40-2-NENKYHad.webp                                2.73 kB
+dist/assets/brand_jamshireen-DxckWXwm.webp                         2.79 kB
+dist/assets/sh_sunsilk-IQ8kNTMj.webp                               3.16 kB
+dist/assets/tile_spices-CV7y4e81.webp                              3.16 kB
+dist/assets/pc_af25-DWnAe1df.webp                                  3.17 kB
+dist/assets/brand_overkill-YThu9Qdw.webp                           3.19 kB
+dist/assets/p7-B6pCNV7f.webp                                       3.20 kB
+dist/assets/tile_oil-xwcFVbji.webp                                 3.23 kB
+dist/assets/sh_dove-BMLX8cNs.webp                                  3.23 kB
+dist/assets/colgate-y7AsDtE0.webp                                  3.29 kB
+dist/assets/brand_joshanda-Dcf36bnw.webp                           3.35 kB
+dist/assets/kingtox-D12xBIda.webp                                  3.36 kB
+dist/assets/brand_rawayetipulses-B3C15ogW.webp                     3.41 kB
+dist/assets/palmolive-D92UYOUc.webp                                3.41 kB
+dist/assets/tile_grocery-BIUCisTt.webp                             3.55 kB
+dist/assets/sh_palmolive-OlZ4vMWk.webp                             3.67 kB
+dist/assets/brand_tag-BO4LZAPT.webp                                3.68 kB
+dist/assets/tile_dishwash-4StC5DdP.webp                            3.72 kB
+dist/assets/p2-B9XFvXC8.webp                                       3.76 kB
+dist/assets/boldmen-I-kWSG0l.webp                                  3.76 kB
+dist/assets/sunsilk-DNUd0p2S.webp                                  3.83 kB
+dist/assets/p8-CGaP_PT3.webp                                       3.83 kB
+dist/assets/tile_homecare-D87IjJd3.webp                            3.90 kB
+dist/assets/dollar-D1vY7qcW.webp                                   3.92 kB
+dist/assets/sh_lifebuoy-BQM3iQn6.webp                              3.96 kB
+dist/assets/frey-F9iqIOY8.webp                                     3.97 kB
+dist/assets/pc_af50-9NtauYXG.webp                                  4.00 kB
+dist/assets/pc_af40-j3wqyCG4.webp                                  4.05 kB
+dist/assets/p12-DCPXcdDU.webp                                      4.11 kB
+dist/assets/sh_hairx-DdrmBewK.webp                                 4.14 kB
+dist/assets/p6-DpyzCony.webp                                       4.17 kB
+dist/assets/p10-BmOonu3E.webp                                      4.17 kB
+dist/assets/tile_offers-BQq-Uiw7.webp                              4.17 kB
+dist/assets/english-CikmastB.webp                                  4.18 kB
+dist/assets/tile_biscuits-CpigfUqh.webp                            4.18 kB
+dist/assets/tile_confectionery-Ca9H0urC.webp                       4.23 kB
+dist/assets/krone-NFuLchjx.webp                                    4.25 kB
+dist/assets/rose-CR6KjI5t.webp                                     4.45 kB
+dist/assets/p4-BeiD0MOQ.webp                                       4.51 kB
+dist/assets/p3-V0GKsjas.webp                                       4.55 kB
+dist/assets/hc_air_citrus-CUZB5cRR.webp                            4.62 kB
+dist/assets/p1-B2Nly9lC.webp                                       4.63 kB
+dist/assets/tile_snacks-CoiYyj34.webp                              4.66 kB
+dist/assets/saudi-D3iMDbMD.webp                                    4.69 kB
+dist/assets/tapal-B6nLbV87.webp                                    4.69 kB
+dist/assets/tux-IdZpHAQM.webp                                      4.70 kB
+dist/assets/econo-nGJnFHrB.webp                                    4.77 kB
+dist/assets/tile_sauces-a7o53yPu.webp                              4.81 kB
+dist/assets/tile_personalcare-CCJXPHY2.webp                        4.96 kB
+dist/assets/off_regal-C7v_UV7l.webp                                5.05 kB
+dist/assets/tile_pharmacy-DJWRH0fu.webp                            5.06 kB
+dist/assets/p9-7htPAIk2.webp                                       5.12 kB
+dist/assets/pepsi-CWRaOo_4.webp                                    5.14 kB
+dist/assets/off_coke1-DjNMWPmn.webp                                5.17 kB
+dist/assets/p11-Bjj2ekpH.webp                                      5.25 kB
+dist/assets/p5-BBTtwAKX.webp                                       5.31 kB
+dist/assets/scrubshine-DEerVxhm.webp                               5.54 kB
+dist/assets/maxscrub-CUUec3uf.webp                                 5.58 kB
+dist/assets/oasis-Cg-sYK60.webp                                    5.64 kB
+dist/assets/brand_bonapapa-CfPg3xuq.webp                           5.68 kB
+dist/assets/tag-CN9X8Fac.webp                                      5.69 kB
+dist/assets/klear-c87w-Mlr.webp                                    5.74 kB
+dist/assets/lipton-UVT_rNa_.webp                                   5.77 kB
+dist/assets/kite-BfjgHox_.webp                                     5.81 kB
+dist/assets/ni_dollarpencil-DQxeWFcq.webp                          5.93 kB
+dist/assets/off_rawayeti-dfZfFf6c.webp                             5.93 kB
+dist/assets/ezigrip-D7eMTSbA.webp                                  5.96 kB
+dist/assets/off_coke2-bQU5aegf.webp                                6.00 kB
+dist/assets/fay-BgceHo2G.webp                                      6.01 kB
+dist/assets/nescafe-f09aKaEC.webp                                  6.11 kB
+dist/assets/fanta-yg7xVzIe.webp                                    6.14 kB
+dist/assets/detergent-BYsmf-VN.webp                                6.15 kB
+dist/assets/maq-JXQd8jUr.webp                                      6.37 kB
+dist/assets/off_qsh-CutyeDcT.webp                                  6.60 kB
+dist/assets/tissue-eqBfQaRZ.webp                                   6.61 kB
+dist/assets/off_scrubshine-CF-4F_P5.webp                           6.79 kB
+dist/assets/national-Cc5gpMeT.webp                                 6.81 kB
+dist/assets/sting-DJyXCOHZ.webp                                    6.82 kB
+dist/assets/ezigripdentist-C9d_DTnW.webp                           6.88 kB
+dist/assets/andaaz-BHOyrkbg.webp                                   6.95 kB
+dist/assets/almunawar-0xy6FsIL.webp                                6.96 kB
+dist/assets/off_bulk-05MkMI1X.webp                                 6.96 kB
+dist/assets/lemonmax-DEw3CUQs.webp                                 7.06 kB
+dist/assets/wipes-DMu-O6U_.webp                                    7.09 kB
+dist/assets/supreme-C3rAL_ok.webp                                  7.09 kB
+dist/assets/brand_qualitygrains-D6Bx5NbB.webp                      7.09 kB
+dist/assets/shampoo-COEltErs.webp                                  7.14 kB
+dist/assets/homecare-Ccpvcj0p.webp                                 7.21 kB
+dist/assets/colddrinks-s0Ywmc5n.webp                               7.26 kB
+dist/assets/pc_af14-Bpnxoa6k.webp                                  7.33 kB
+dist/assets/soap-yJ5E3EU3.webp                                     7.78 kB
+dist/assets/sevenup-xtIQrdOd.webp                                  7.85 kB
+dist/assets/mirinda-BgK70tXU.webp                                  7.85 kB
+dist/assets/sufi-BMTyBMNl.webp                                     7.94 kB
+dist/assets/handwash-3TxuVOXE.webp                                 8.07 kB
+dist/assets/off_carebaby-DX32bIGk.webp                             8.41 kB
+dist/assets/vim-BJcL49BE.webp                                      8.50 kB
+dist/assets/dasani-CksIrMBk.webp                                   8.58 kB
+dist/assets/surfexcel-Lg_TdAY7.webp                                8.69 kB
+dist/assets/royallather-B7NDsioW.webp                              8.77 kB
+dist/assets/rin-BfeREFQG.webp                                      8.91 kB
+dist/assets/off_jan-fWi5cf2N.webp                                  8.93 kB
+dist/assets/off_lu-G8Fob0vr.webp                                   8.98 kB
+dist/assets/tibet-BX3nezic.webp                                    8.99 kB
+dist/assets/lifebuoy-C_AJnhmL.webp                                 9.00 kB
+dist/assets/detergent-Z5khJs2C.webp                                9.10 kB
+dist/assets/ni_yredchilli-BpTeR6rZ.webp                            9.19 kB
+dist/assets/ni_ygarlic-Bm0WSOa6.webp                               9.37 kB
+dist/assets/cd_cocacola-2-DGSFFMRA.webp                            9.50 kB
+dist/assets/scrubit-BbCZWpDo.webp                                  9.55 kB
+dist/assets/shampoo-CkGpAQA9.webp                                  9.59 kB
+dist/assets/sunlight-D40ChWoG.webp                                 9.68 kB
+dist/assets/capri-BJDhXJvv.webp                                    9.70 kB
+dist/assets/sultan-C6Dqw7ot.webp                                   9.72 kB
+dist/assets/lux-DG6wzmmr.webp                                      9.94 kB
+dist/assets/ni_yspread-BAL5t-Vx.webp                              10.20 kB
+dist/assets/airnergy-BTRAvame.webp                                10.20 kB
+dist/assets/sunridge-D-H1I8Da.webp                                10.32 kB
+dist/assets/dove-BUpM00Sr.webp                                    10.40 kB
+dist/assets/rawayeti-DAN4Qv5N.webp                                10.50 kB
+dist/assets/tea-DqenBuVI.webp                                     10.67 kB
+dist/assets/mountaindew-Bwmve9rk.webp                             10.70 kB
+dist/assets/ivy-BC5AnUp8.webp                                     10.72 kB
+dist/assets/bonapapa-DlEPoami.webp                                10.84 kB
+dist/assets/off_lezan-B0XIYsW7.webp                               10.88 kB
+dist/assets/guardex-DT_tHmY9.webp                                 10.95 kB
+dist/assets/tea-B51sUVjK.webp                                     11.07 kB
+dist/assets/off_guardex-CBt753M8.webp                             11.12 kB
+dist/assets/off_tux-Q7Fl0XSo.webp                                 11.22 kB
+dist/assets/broom-CLyCTw36.webp                                   11.50 kB
+dist/assets/cocacola-Oz3wszP1.webp                                11.69 kB
+dist/assets/softlan-7ryUHVxV.webp                                 11.75 kB
+dist/assets/cd_cocacola-3-Ddrpdq2N.webp                           11.80 kB
+dist/assets/tea_lipton-3-BExVd5yN.webp                            11.92 kB
+dist/assets/cleaning-DjeE20Yl.webp                                11.98 kB
+dist/assets/evergreen-DMmXZ6fH.webp                               12.10 kB
+dist/assets/expresspower-B76GK4at.webp                            12.13 kB
+dist/assets/s_lux-EHuzYtyM.webp                                   12.16 kB
+dist/assets/personalcare-B2jUHhF2.webp                            12.25 kB
+dist/assets/s_ivy-CxtdxcMU.webp                                   12.60 kB
+dist/assets/spices-CHmz9uFQ.webp                                  12.60 kB
+dist/assets/savannah-Bh32oVg_.webp                                12.94 kB
+dist/assets/homecare-24pPxLSv.webp                                13.02 kB
+dist/assets/logo-DXQbM86n.png                                     13.07 kB
+dist/assets/kashmir-DBAIJxBp.webp                                 13.11 kB
+dist/assets/soap-CQdN3twe.webp                                    13.25 kB
+dist/assets/opal-AsvRn7ct.webp                                    13.46 kB
+dist/assets/ultrapure-BWnRYp5r.webp                               13.61 kB
+dist/assets/personalcare-Bx7ENyCk.webp                            13.72 kB
+dist/assets/handwash-r0_SStC7.webp                                13.80 kB
+dist/assets/tea_lipton-2-B5Y1A1Pg.webp                            14.90 kB
+dist/assets/s_capri-DIIN8m3f.webp                                 14.91 kB
+dist/assets/bonus-CCO5KYaA.webp                                   15.07 kB
+dist/assets/s_tibet-CAh_1yLf.webp                                 15.07 kB
+dist/assets/cd_fanta-C1GL_Ide.webp                                15.17 kB
+dist/assets/cd_sevenup-rG9o4eKx.webp                              15.21 kB
+dist/assets/cd_sting-CaOi8e1p.webp                                15.58 kB
+dist/assets/swadi-BSXcT-UC.webp                                   15.74 kB
+dist/assets/cd_cocacola-DNrVZjwH.webp                             15.87 kB
+dist/assets/brite-DrrGEjd0.webp                                   16.17 kB
+dist/assets/cd_pepsi-C2DigEyn.webp                                16.60 kB
+dist/assets/s_savannah-QdHMlVte.webp                              17.01 kB
+dist/assets/cd_mirinda-DjrGmVl3.webp                              17.21 kB
+dist/assets/s_siena-CI-7i-rH.webp                                 17.24 kB
+dist/assets/cd_dasani-CHUZDDn5.webp                               17.44 kB
+dist/assets/siena-DEewkp14.webp                                   17.55 kB
+dist/assets/ti_tux_popup--iPcBz2T.webp                            17.62 kB
+dist/assets/ti_rose_soft-CdZKuTO9.webp                            17.65 kB
+dist/assets/cd_sprite-CuAQlDDN.webp                               17.69 kB
+dist/assets/cd_mountaindew-BQ1vLx5M.webp                          17.83 kB
+dist/assets/ti_rose_popup-Xkd_JElp.webp                           18.88 kB
+dist/assets/ti_fay_oudh-QO4bFQrv.webp                             20.10 kB
+dist/assets/sp_chilli-3-Dm3cJEpw.webp                             20.28 kB
+dist/assets/ti_tux_mini-CO2IgCpi.webp                             20.42 kB
+dist/assets/s_royallather-B_wBIBIB.webp                           20.45 kB
+dist/assets/tea_tapal-DkkOfTUU.webp                               21.15 kB
+dist/assets/sp_salt-BrqveQs7.webp                                 21.26 kB
+dist/assets/tissue-k6ZhYofy.webp                                  21.96 kB
+dist/assets/tea_supreme-D3C5b39j.webp                             22.10 kB
+dist/assets/tea_lipton-BWVad5_u.webp                              23.06 kB
+dist/assets/s_lifebuoy-BnqU5Qae.webp                              24.12 kB
+dist/assets/s_palmolive-DHZWBLLn.webp                             24.31 kB
+dist/assets/manrope-latin-wght-normal-DHIcAJRg.woff2              24.83 kB
+dist/assets/new-items-banner-BrYvReBF.webp                        25.21 kB
+dist/assets/ti_rose_pocket-D-agm-m_.webp                          25.71 kB
+dist/assets/s_opal-CVAmoM_r.webp                                  25.95 kB
+dist/assets/tea_nescafe-DZyhevU1.webp                             26.71 kB
+dist/assets/spices-C3VEkY19.webp                                  27.34 kB
+dist/assets/s_guardex-DXJvW2xS.webp                               27.53 kB
+dist/assets/sp_chilli-2-BxIJXkYp.webp                             27.67 kB
+dist/assets/s_oasis-PESvCpAE.webp                                 29.89 kB
+dist/assets/sp_cinnamon-DcaAwZ2w.webp                             30.03 kB
+dist/assets/colddrinks-BgrvSRgh.webp                              30.06 kB
+dist/assets/pay-qr-B5zOZcmI.png                                   30.13 kB
+dist/assets/s_ultrapure-BZuERFOl.webp                             30.41 kB
+dist/assets/welcome-basket-JA-7puU8.webp                          30.58 kB
+dist/assets/sp_cumin-Bwd7dOig.webp                                31.69 kB
+dist/assets/sp_chilli-Djs4kC-B.webp                               32.36 kB
+dist/assets/sp_garam-BH_ehpJZ.webp                                35.98 kB
+dist/assets/new-CIXPzk_z.webp                                     49.98 kB
+dist/assets/rate-CiXpPz0D.webp                                    50.23 kB
+dist/assets/noto-naskh-arabic-arabic-400-normal-U_i0HMfG.woff2    52.66 kB
+dist/assets/noto-naskh-arabic-arabic-700-normal-BdBAMxnO.woff2    53.02 kB
+dist/assets/draw-mO5wrT-l.webp                                    56.82 kB
+dist/assets/noto-nastaliq-urdu-arabic-700-normal-CV4fHIsl.woff2  157.60 kB
+dist/assets/noto-nastaliq-urdu-arabic-400-normal-BVDOj1dq.woff2  159.36 kB
+dist/assets/noto-nastaliq-urdu-arabic-600-normal-Bim-T0zK.woff2  164.59 kB
+dist/assets/noto-nastaliq-urdu-arabic-500-normal-BeFFiPQV.woff2  164.86 kB
+dist/assets/index-6CdmJgDl.css                                    84.11 kB │ gzip:  17.06 kB
+dist/assets/esm-oVC2TAY6.js                                        0.35 kB │ gzip:   0.24 kB
+dist/assets/web-ByErYrTk.js                                        1.19 kB │ gzip:   0.54 kB
+dist/assets/index-CoJ_Mir9.js                                    515.27 kB │ gzip: 156.01 kB
+
+[plugin builtin:vite-reporter] 
+(!) Some chunks are larger than 500 kB after minification. Consider:
+- Using dynamic import() to code-split the application
+- Use build.rolldownOptions.output.codeSplitting to improve chunking: https://rolldown.rs/reference/OutputOptions.codeSplitting
+- Adjust chunk size limit for this warning via build.chunkSizeWarningLimit.
+✓ built in 8.23s
+[PLUGIN_TIMINGS] JavaScript callbacks ran for 4.6s of this 8.1s build (56%).
+2 callbacks are listed without a time. Their calls overlapped, so the time inside one call includes work from other calls. To find their cost, profile the build with `node --cpu-prof`:
+  - plugin vite:asset load (227 calls)
+  - plugin vite:css transform (6 calls)
+See https://rolldown.rs/reference/InputOptions.checks#bundlertimings for more details.
+
+BUILD_EXIT=0
+===== npm run build  END 13:15:29.46
+----- dist output
+ Volume in drive C has no label.
+ Volume Serial Number is EA11-CE28
+
+ Directory of C:\Users\shan-e-ulfat\Documents\GitHub\aacountrix_erp\aacountrix_erp\masoom-App\dist
+
+11/13/2026  01:15 PM               637 index.html
+               1 File(s)            637 bytes
+
+ Directory of C:\Users\shan-e-ulfat\Documents\GitHub\aacountrix_erp\aacountrix_erp\masoom-App\dist\assets
+
+11/13/2026  01:15 PM               354 esm-oVC2TAY6.js
+11/13/2026  01:15 PM            515274 index-CoJ_Mir9.js
+11/13/2026  01:15 PM              1192 web-ByErYrTk.js
+
+ Directory of C:\Users\shan-e-ulfat\Documents\GitHub\aacountrix_erp\aacountrix_erp\masoom-App\dist\assets
+
+11/13/2026  01:15 PM             84112 index-6CdmJgDl.css
+               4 File(s)         600932 bytes
+               0 Dir(s)     13472591872 bytes free
+               1 File(s)            637 bytes
+             233 File(s)        3716310 bytes
+             234 File(s)        3716947 bytes
+----- APK AFTER
+SHA256 hash of build-output\masoom-app-1.0.8-build9-debug-20261112-192904.apk:
+5b03918f360b0aba89876a7df66a11e19fe4c350f9cce52cd63a586fbad98d20
+CertUtil: -hashfile command completed successfully.
+size=7229230 modified=11/12/2026 07:32 PM
+----- git (masoom-App submodule) AFTER
+## HEAD (no branch)
+ M dist/index.html
+ M node_modules/.vite/vitest/da39a3ee5e6b4b0d3255bfef95601890afd80709/results.json
+ M src/screens/Collections.jsx
+ M src/screens/Orders.jsx
+ M src/styles/screens.css
+ M src/styles/shell.css
+?? src/ui-consistency.test.js
+===== DONE Fri 11/13/2026 13:15:32.10

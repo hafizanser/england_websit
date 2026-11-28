@@ -43,6 +43,11 @@ const FIELD_UR = {
 };
 
 export const REASON_UR = {
+  // ERP invoice link (England order ↔ the ERP invoice it was billed as)
+  invoice_mismatch: 'انوائس نمبر منتخب ERP انوائس سے نہیں ملتا۔ کچھ نہیں جوڑا گیا۔',
+  order_linked: 'یہ آرڈر پہلے ہی کسی اور ERP انوائس سے جڑا ہے۔ پہلے وہ لنک ہٹائیں۔',
+  sale_linked: 'یہ ERP انوائس پہلے ہی کسی اور آرڈر سے جڑی ہے۔ کچھ نہیں جوڑا گیا۔',
+  sale_not_found: 'یہ ERP انوائس ایپ میں نہیں ملی (یا ERP میں ہٹا دی گئی)۔ ریفریش کر کے دوبارہ کوشش کریں۔',
   invalid_credentials: 'یوزر نیم یا پاس ورڈ غلط ہے۔',
   unauthenticated: 'آپ کا سیشن ختم ہو گیا ہے۔ دوبارہ لاگ اِن کریں۔',
   order_not_found: 'یہ آرڈر نہیں ملا۔',
@@ -50,6 +55,7 @@ export const REASON_UR = {
   image_too_large: 'تصویر بہت بڑی ہے (زیادہ سے زیادہ 10 MB)۔ کچھ محفوظ نہیں ہوا۔',
   image_type_not_allowed: 'صرف JPG، PNG یا WebP تصویر لگائیں۔ کچھ محفوظ نہیں ہوا۔',
   image_too_small: 'تصویر بہت چھوٹی ہے، پڑھی نہیں جا سکتی۔ صاف تصویر لگائیں۔',
+  same_as_other_side: 'یہ وہی تصویر ہے جو بلٹی کے دوسرے رخ پر لگی ہے۔ اس رخ کی الگ تصویر کھینچیں — کچھ محفوظ نہیں ہوا۔',
   image_unreadable: 'یہ فائل تصویر نہیں ہے یا خراب ہے۔ کچھ محفوظ نہیں ہوا۔',
   upload_incomplete: 'تصویر پوری نہیں پہنچی۔ دوبارہ کوشش کریں۔',
   storage_failed: 'سرور پر تصویر محفوظ نہیں ہو سکی۔ دوبارہ کوشش کریں۔',
@@ -224,6 +230,10 @@ export const Api = {
   updateDelivery: (id, code, values, origin = 'website') => request(`${recordBase(origin)}/${oid(id)}/delivery`, { method: 'PATCH', body: { order_code: code, ...values } }),
   /** Both Builty images with fresh signed URLs. */
   builty: (id, signal, origin = 'website') => request(`${recordBase(origin)}/${oid(id)}/builty`, { signal }),
+  // The ERP invoice an England (website / admin) order was billed as — explicit, made by staff.
+  erpLink: (id, q = '', signal) => request(`/app/orders/${oid(id)}/erp-link`, { query: { q }, signal }),
+  linkErp: (id, code, erpSale, invoiceNo) => request(`/app/orders/${oid(id)}/erp-link`, { method: 'POST', body: { order_code: code, erp_sale: erpSale, invoice_no: invoiceNo } }),
+  unlinkErp: (id, code) => request(`/app/orders/${oid(id)}/erp-link`, { method: 'DELETE', body: { order_code: code } }),
   /** side: 'front' | 'back'. The order/invoice number pins the photo to this record (server answers 409 otherwise). */
   uploadBuilty: (id, code, side, blob, filename, onProgress, origin = 'website') => {
     const fd = new FormData();
@@ -233,4 +243,11 @@ export const Api = {
   },
   /** Copy new ERP sales now (pull-to-refresh); the list also refreshes them on its own. */
   syncErp: () => request('/app/erp-sales/sync', { method: 'POST' }),
+  /** Staff inbox (England events). The POSTs carry {} — the live host's ModSecurity answers 406 to a body-less POST. */
+  notifications: (signal) => request('/app/notifications', { signal }),
+  markNotificationRead: (id) => request(`/app/notifications/${encodeURIComponent(id)}/read`, { method: 'POST', body: {} }),
+  markAllNotificationsRead: () => request('/app/notifications/read-all', { method: 'POST', body: {} }),
+  /** FCM device for this signed-in admin (re-sent on every token refresh). */
+  registerDevice: (device) => request('/app/devices', { method: 'POST', body: device }),
+  unregisterDevice: (token) => request('/app/devices/unregister', { method: 'POST', body: { token } }),
 };
