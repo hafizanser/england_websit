@@ -58,7 +58,7 @@ export default function OrderDetail({ origin = 'website' }) {
     setError(null);
     try {
       const r = await Api.order(id, undefined, origin);
-      setOrder(r.order);
+      setOrder(r?.order || r);
     } catch (e) {
       setError(e);
     } finally {
@@ -405,7 +405,7 @@ function EditDeliverySheet({ open, onClose, order, onSaved }) {
     setBusy(true); setErr(null);
     try {
       const r = await Api.updateDelivery(order.id, order.code, f, order.origin);
-      onSaved(r.order);
+      onSaved(r?.order || r);
       onClose();
     } catch (e) {
       setErr(e);

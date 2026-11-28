@@ -121,8 +121,9 @@ export function friendly(status, body, path = '') {
   return 'کچھ غلط ہو گیا۔ دوبارہ کوشش کریں۔';
 }
 
-/** A body is a valid success only when it is our envelope with error === false. */
-const isOk = (status, body) => status >= 200 && status < 300 && body && body.error === false && typeof body.data === 'object';
+/** A body is a valid success only when it is our envelope with error === false. `data` may be an object or a list array. */
+const isOk = (status, body) => status >= 200 && status < 300 && body && body.error === false
+  && body.data !== null && body.data !== undefined && typeof body.data === 'object';
 
 function toError(status, body, path) {
   return new ApiError(friendly(status, body, path), status, { reason: failureReason(status, body), fields: urduFields(body?.data?.fields) });
@@ -134,7 +135,8 @@ async function parse(res) {
   try { return JSON.parse(text); } catch { return null; }
 }
 
-export async function request(path, { method = 'GET', body, query, timeout = 20000, signal, auth = true } = {}) {
+/** Full success envelope (`data` + optional list siblings like meta/counts/sources). */
+export async function requestEnvelope(path, { method = 'GET', body, query, timeout = 20000, signal, auth = true } = {}) {
   let url = apiUrl(path);
   if (query) {
     const qs = new URLSearchParams();
@@ -172,7 +174,30 @@ export async function request(path, { method = 'GET', body, query, timeout = 200
     if (res.status === 401 && auth) onUnauthorized();
     throw toError(res.status, data, path);
   }
-  return data.data;
+  return data;
+}
+
+export async function request(path, opts = {}) {
+  const env = await requestEnvelope(path, opts);
+  return env.data;
+}
+
+/** Normalize GET /app/orders: data is the array; meta/counts/sources sit beside it (legacy: all inside data). */
+export function normalizeOrdersEnvelope(env) {
+  if (!env || typeof env !== 'object') return { orders: [], meta: null, counts: null, sources: null };
+  if (Array.isArray(env.data)) {
+    return {
+      orders: env.data,
+      meta: env.meta || null,
+      counts: env.counts || null,
+      sources: env.sources || null,
+    };
+  }
+  const d = env.data || {};
+  if (Array.isArray(d.orders)) {
+    return { orders: d.orders, meta: d.meta || null, counts: d.counts || null, sources: d.sources || null };
+  }
+  return { orders: [], meta: d.meta || env.meta || null, counts: d.counts || env.counts || null, sources: d.sources || env.sources || null };
 }
 
 /**
@@ -225,7 +250,8 @@ export const Api = {
   login: (username, password) => request('/app/auth/login', { method: 'POST', body: { username, password }, auth: false }),
   logout: () => request('/app/auth/logout', { method: 'POST' }).catch(() => null),
   me: () => request('/app/auth/me'),
-  orders: (params, signal) => request('/app/orders', { query: params, signal }),
+  orders: async (params, signal) => normalizeOrdersEnvelope(await requestEnvelope('/app/orders', { query: params, signal })),
+  // data is the order object itself (no nested { order: ... }).
   order: (id, signal, origin = 'website') => request(`${recordBase(origin)}/${oid(id)}`, { signal }),
   updateDelivery: (id, code, values, origin = 'website') => request(`${recordBase(origin)}/${oid(id)}/delivery`, { method: 'PATCH', body: { order_code: code, ...values } }),
   /** Both Builty images with fresh signed URLs. */

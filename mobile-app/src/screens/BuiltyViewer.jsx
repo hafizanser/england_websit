@@ -79,7 +79,7 @@ export default function BuiltyViewer({ origin = 'website' }) {
   useEffect(() => { load(); }, [load]);
   useEffect(() => {
     let alive = true;
-    Api.order(id, undefined, origin).then((r) => { if (alive) setOrder(r?.order || null); }).catch(() => {});
+    Api.order(id, undefined, origin).then((r) => { if (alive) setOrder(r?.order || r || null); }).catch(() => {});
     return () => { alive = false; };
   }, [id, origin]);
 

@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 
 namespace Tests\Feature;
 
@@ -179,7 +179,7 @@ class ErpPaymentSyncTest extends TestCase
         $this->assertSame(['paid', 'partial', 'unpaid'], [$this->row(601)->payment_status, $this->row(602)->payment_status, $this->row(603)->payment_status]);
         $this->assertEquals([10000, 4000, 6000], [(float) $this->row(602)->payment_amount, (float) $this->row(602)->payment_paid, (float) $this->row(602)->payment_remaining]);
 
-        $cards = collect($this->api('/app/orders?tab=today')->json('data.orders'))->keyBy('code');
+        $cards = collect($this->api('/app/orders?tab=today')->json('data'))->keyBy('code');
         $this->assertSame('paid', $cards['TEST-INV-601']['payment']['status']);
         $this->assertSame('partial', $cards['TEST-INV-602']['payment']['status']);
         $this->assertSame('unpaid', $cards['TEST-INV-603']['payment']['status']);
@@ -187,7 +187,7 @@ class ErpPaymentSyncTest extends TestCase
             array_diff_key(array_map(fn ($v) => is_float($v) && fmod($v, 1.0) === 0.0 ? (int) $v : $v, $cards['TEST-INV-602']['payment']), ['checked_at' => 1]));
         $this->assertNotNull($cards['TEST-INV-602']['payment']['checked_at']);
 
-        $detail = $this->api('/app/erp-sales/' . $this->localId(602))->json('data.order');
+        $detail = $this->api('/app/erp-sales/' . $this->localId(602))->json('data');
         $this->assertSame('partial', $detail['payment']['status']);
         $this->assertEquals(6000, $detail['payment']['remaining']);
     }
@@ -198,7 +198,7 @@ class ErpPaymentSyncTest extends TestCase
         DB::table('fmcg_orders')->insert(['code' => 'ENG-TEST-1', 'customer_id' => $c, 'status' => 'pending', 'subtotal' => 500, 'promo_discount' => 0,
             'item_discount' => 0, 'delivery' => 0, 'total' => 500, 'source' => 'website', 'placed_at' => '2026-11-20 06:00:00',
             'created_at' => '2026-11-20 06:00:00', 'updated_at' => '2026-11-20 06:00:00']);
-        $cards = collect($this->api('/app/orders?tab=today')->json('data.orders'));
+        $cards = collect($this->api('/app/orders?tab=today')->json('data'));
         $web = $cards->firstWhere('origin', 'website');
         $erp = $cards->firstWhere('origin', 'erp');
         $this->assertArrayNotHasKey('payment', $web, 'website orders are unchanged');
@@ -220,7 +220,7 @@ class ErpPaymentSyncTest extends TestCase
         $this->assertSame('paid', $this->row(602)->payment_status);
         $this->assertEquals(0, (float) $this->row(602)->payment_remaining);
         $this->assertSame($updatedBefore, (string) $this->row(602)->erp_updated_at, 'the copy of the sale itself is untouched');
-        $this->assertSame('paid', collect($this->api('/app/orders?tab=today')->json('data.orders'))->firstWhere('code', 'TEST-INV-602')['payment']['status']);
+        $this->assertSame('paid', collect($this->api('/app/orders?tab=today')->json('data'))->firstWhere('code', 'TEST-INV-602')['payment']['status']);
         // The other invoices of the same customer keep their own statuses.
         $this->assertSame(['paid', 'unpaid'], [$this->row(601)->payment_status, $this->row(603)->payment_status]);
     }
@@ -259,11 +259,11 @@ class ErpPaymentSyncTest extends TestCase
             $this->assertNull($r->payment_status, "invoice {$id}");
             $this->assertNull($r->payment_paid);
         }
-        foreach ($this->api('/app/orders?tab=today')->json('data.orders') as $card) {
+        foreach ($this->api('/app/orders?tab=today')->json('data') as $card) {
             $this->assertArrayHasKey('payment', $card);
             $this->assertNull($card['payment'], $card['code'] . ' shows no colour');
         }
-        $this->assertNull($this->api('/app/erp-sales/' . $this->localId(601))->json('data.order.payment'));
+        $this->assertNull($this->api('/app/erp-sales/' . $this->localId(601))->json('data.payment'));
     }
 
     public function test_an_erp_that_is_not_updated_yet_keeps_sync_working_and_payment_unknown(): void
@@ -275,7 +275,7 @@ class ErpPaymentSyncTest extends TestCase
         $this->assertNull($this->row(601)->payment_status);
         $this->assertNull(DB::table('fmcg_sync_state')->where('name', ErpSalesSync::STATE)->value('last_error'), 'the sales sync itself is healthy');
         $this->assertNotNull(DB::table('fmcg_sync_state')->where('name', ErpSalesSync::PAYMENT_STATE)->value('last_error'));
-        $this->assertNull($this->api('/app/orders?tab=today')->json('data.orders.0.payment'));
+        $this->assertNull($this->api('/app/orders?tab=today')->json('data.0.payment'));
     }
 
     public function test_a_sale_resent_without_the_payment_field_keeps_the_last_known_payment(): void
@@ -328,18 +328,18 @@ class ErpPaymentSyncTest extends TestCase
     public function test_a_status_the_erp_has_not_confirmed_for_a_day_is_not_shown(): void
     {
         (new ErpSalesSync())->run();
-        $this->assertSame('partial', collect($this->api('/app/orders?tab=all')->json('data.orders'))->firstWhere('code', 'TEST-INV-602')['payment']['status']);
+        $this->assertSame('partial', collect($this->api('/app/orders?tab=all')->json('data'))->firstWhere('code', 'TEST-INV-602')['payment']['status']);
         // The ERP becomes unreachable / is rolled back: payments can no longer be confirmed.
         $this->erpHasPayments = false;
         CarbonImmutable::setTestNow(CarbonImmutable::now()->addHours(25));
         (new ErpSalesSync())->run();
         $this->assertSame('partial', $this->row(602)->payment_status, 'the last confirmed figure is kept in the copy');
-        $this->assertNull(collect($this->api('/app/orders?tab=all')->json('data.orders'))->firstWhere('code', 'TEST-INV-602')['payment'], 'but not shown as current');
-        $this->assertNull($this->api('/app/erp-sales/' . $this->localId(602))->json('data.order.payment'));
+        $this->assertNull(collect($this->api('/app/orders?tab=all')->json('data'))->firstWhere('code', 'TEST-INV-602')['payment'], 'but not shown as current');
+        $this->assertNull($this->api('/app/erp-sales/' . $this->localId(602))->json('data.payment'));
         // Confirmed again → shown again.
         $this->erpHasPayments = true;
         $this->runLater();
-        $this->assertSame('partial', collect($this->api('/app/orders?tab=all')->json('data.orders'))->firstWhere('code', 'TEST-INV-602')['payment']['status']);
+        $this->assertSame('partial', collect($this->api('/app/orders?tab=all')->json('data'))->firstWhere('code', 'TEST-INV-602')['payment']['status']);
     }
 
     public function test_an_answer_with_ids_that_were_not_asked_for_writes_nothing(): void

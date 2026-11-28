@@ -127,8 +127,15 @@ class OrderAppController extends Controller
                 }
             }
         }
-        $result['sources'] = ['website' => ['enabled' => true], 'erp' => $sync->status()];
-        return AppApi::ok('Orders retrieved.', $result);
+        $orders = array_values($result['orders'] ?? []);
+        return AppApi::ok('Orders retrieved.', $orders, 200, [
+            'meta' => (object) ($result['meta'] ?? []),
+            'counts' => (object) ($result['counts'] ?? []),
+            'sources' => (object) [
+                'website' => ['enabled' => true],
+                'erp' => $sync->status(),
+            ],
+        ]);
     }
 
     public function show(int $id)
@@ -147,7 +154,8 @@ class OrderAppController extends Controller
         if (!$order) {
             AppApi::halt($kind === 'erp' ? 'ERP sale not found.' : 'Order not found.', 404, 'order_not_found');
         }
-        return AppApi::ok($kind === 'erp' ? 'ERP sale retrieved.' : 'Order retrieved.', ['order' => $order]);
+        // data is the order object itself (no nested "order" wrapper).
+        return AppApi::ok($kind === 'erp' ? 'ERP sale retrieved.' : 'Order retrieved.', $order);
     }
 
     /** Refresh the ERP sales copy now (pull-to-refresh). Reports the ERP as unreachable instead of failing silently. */
@@ -210,7 +218,7 @@ class OrderAppController extends Controller
             $values['updated_by'] = (int) $this->admin($request)->id;
             $repo->upsert($id, $values);
         }
-        return AppApi::ok('Delivery details saved.', ['order' => $repo->detail($id)]);
+        return AppApi::ok('Delivery details saved.', $repo->detail($id) ?? ['id' => $id]);
     }
 
     // ---- Builty images ----------------------------------------------------------

@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 
 namespace Tests\Feature;
 
@@ -372,9 +372,9 @@ class BuiltyHistoryRetryStatusTest extends TestCase
         $row = DB::table('fmcg_erp_sale_deliveries')->where('erp_sale_id', $local)->first();
         $this->assertSame($row->slip_sha256, $this->erpBuilty[529]['front']['sha']);
         $this->assertArrayNotHasKey('back', $this->erpBuilty[529]);
-        $ids = array_column($this->withHeaders($h)->getJson('/app/orders?tab=all&builty=uploaded&origin=erp')->json('data.orders'), 'id');
+        $ids = array_column($this->withHeaders($h)->getJson('/app/orders?tab=all&builty=uploaded&origin=erp')->json('data'), 'id');
         $this->assertContains($local, $ids);
-        $pending = array_column($this->withHeaders($h)->getJson('/app/orders?tab=all&builty=pending&origin=erp')->json('data.orders'), 'id');
+        $pending = array_column($this->withHeaders($h)->getJson('/app/orders?tab=all&builty=pending&origin=erp')->json('data'), 'id');
         $this->assertNotContains($local, $pending);
     }
 }

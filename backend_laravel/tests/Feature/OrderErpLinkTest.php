@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 
 namespace Tests\Feature;
 
@@ -196,7 +196,7 @@ class OrderErpLinkTest extends TestCase
         $this->artisan('erp:push-builty --all')->assertExitCode(0);
 
         $this->assertSame([], $this->posts, 'nothing goes to any ERP invoice without an explicit link');
-        $this->assertNull($this->withHeaders($h)->getJson('/app/orders/24')->assertOk()->json('data.order.erp_link'));
+        $this->assertNull($this->withHeaders($h)->getJson('/app/orders/24')->assertOk()->json('data.erp_link'));
         // The order keeps both photos.
         $b = $this->withHeaders($h)->getJson('/app/orders/24/builty')->assertOk();
         $this->assertTrue($b->json('data.builty.front.uploaded'));
@@ -223,7 +223,7 @@ class OrderErpLinkTest extends TestCase
         $this->assertSame('ENG-1024', $this->erpBuilty[529]['front']['ref']);
         $this->assertArrayNotHasKey(530, $this->erpBuilty, 'Invoice 30 (same customer, total and day) gets nothing');
 
-        $st = $this->withHeaders($h)->getJson('/app/orders/24')->assertOk()->json('data.order.erp_link');
+        $st = $this->withHeaders($h)->getJson('/app/orders/24')->assertOk()->json('data.erp_link');
         $this->assertSame(['front' => 'sent', 'back' => 'sent'], $st['sync']);
         $this->assertNull($st['sync_error']);
     }
@@ -243,7 +243,7 @@ class OrderErpLinkTest extends TestCase
         $this->assertCount(1, $this->posts);
 
         // Missing Front is independent: Back is "sent", Front "none".
-        $st = $this->withHeaders($h)->getJson('/app/orders/24')->json('data.order.erp_link.sync');
+        $st = $this->withHeaders($h)->getJson('/app/orders/24')->json('data.erp_link.sync');
         $this->assertSame(['front' => 'none', 'back' => 'sent'], $st);
 
         // A replaced Back is sent once more (new sha), still only to 529.
@@ -258,7 +258,7 @@ class OrderErpLinkTest extends TestCase
         $this->upload($h, 24, 'ENG-1024', 'front')->assertStatus(201);
         $this->erpDown = true;
         $this->link($h, 24, 'ENG-1024', $this->local(529), '29')->assertCreated(); // the link is saved anyway
-        $st = $this->withHeaders($h)->getJson('/app/orders/24')->json('data.order.erp_link');
+        $st = $this->withHeaders($h)->getJson('/app/orders/24')->json('data.erp_link');
         $this->assertSame('failed', $st['sync']['front']);
         $this->assertStringContainsString('HTTP 503', (string) $st['sync_error']);
 
@@ -268,7 +268,7 @@ class OrderErpLinkTest extends TestCase
         $this->artisan('erp:push-builty --all')->assertExitCode(0);
         $this->assertSame($this->sha(24, 'front'), $this->erpBuilty[529]['front']['sha']);
         $this->assertCount(1, array_filter($this->posts, fn ($p) => $p['erp_sale_id'] === 529));
-        $this->assertSame('sent', $this->withHeaders($h)->getJson('/app/orders/24')->json('data.order.erp_link.sync.front'));
+        $this->assertSame('sent', $this->withHeaders($h)->getJson('/app/orders/24')->json('data.erp_link.sync.front'));
     }
 
     public function test_a_wrong_or_conflicting_link_is_refused_and_nothing_is_sent(): void
@@ -313,7 +313,7 @@ class OrderErpLinkTest extends TestCase
 
         $this->assertSame($ownSha, $this->erpBuilty[529]['front']['sha'], 'the ERP invoice keeps its own front');
         $this->assertSame($this->sha(24, 'back'), $this->erpBuilty[529]['back']['sha'], 'the back it lacked comes from ENG-1024');
-        $this->assertSame(['front' => 'erp_own', 'back' => 'sent'], $this->withHeaders($h)->getJson('/app/orders/24')->json('data.order.erp_link.sync'));
+        $this->assertSame(['front' => 'erp_own', 'back' => 'sent'], $this->withHeaders($h)->getJson('/app/orders/24')->json('data.erp_link.sync'));
     }
 
     public function test_unlinking_stops_sending_and_a_removed_erp_sale_gets_nothing(): void
@@ -337,7 +337,7 @@ class OrderErpLinkTest extends TestCase
         $this->upload($h, 24, 'ENG-1024', 'back', '900x1200.png')->assertStatus(201);
         $this->artisan('erp:push-builty --all')->assertExitCode(0);
         $this->assertCount($after, $this->posts);
-        $st = $this->withHeaders($h)->getJson('/app/orders/24')->json('data.order.erp_link');
+        $st = $this->withHeaders($h)->getJson('/app/orders/24')->json('data.erp_link');
         $this->assertTrue($st['erp_unavailable']);
     }
 

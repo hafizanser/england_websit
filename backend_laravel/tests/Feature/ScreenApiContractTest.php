@@ -199,62 +199,66 @@ class ScreenApiContractTest extends TestCase
         $this->api('EO-01_me', 'GET', '/app/auth/me', [], $h)->assertJsonPath('data.user.username', 'teamlead');
         $this->api('EO-01_me_unauthenticated', 'GET', '/app/auth/me', [], [], 401)->assertJsonPath('data.reason', 'unauthenticated');
 
-        // EO-03 Orders home: the four tabs, each answered by the server with its own dates and counts.
-        $today = $this->api('EO-03_orders_today', 'GET', '/app/orders?tab=today&page=1&per_page=20', [], $h)
-            ->assertJsonStructure(['data' => ['orders' => [['key', 'id', 'origin', 'code', 'status', 'order_date', 'customer' => ['name', 'phone', 'city'], 'builty']],
-                'counts' => ['today', 'yesterday', 'previous', 'all'], 'meta' => ['tab', 'today', 'page', 'per_page', 'total', 'last_page', 'ranges'], 'sources' => ['website', 'erp']]])
-            ->json('data');
-        $this->assertSame('today', $today['meta']['tab']);
-        $this->assertSame(['from' => '2026-11-04', 'to' => '2026-11-04'], $today['meta']['ranges']['today']);
-        $this->assertSame(['from' => '2026-11-03', 'to' => '2026-11-03'], $today['meta']['ranges']['yesterday']);
-        $this->assertSame(['from' => '2026-10-26', 'to' => '2026-11-01'], $today['meta']['ranges']['previous']);
-        $this->assertNull($today['meta']['ranges']['all']);
-        $this->assertEqualsCanonicalizing(['web-' . $this->web['today'], 'erp-' . $this->erp(501)], array_column($today['orders'], 'key'));
-        $this->assertSame(['today' => 2, 'yesterday' => 2, 'previous' => 2, 'all' => 7], array_intersect_key($today['counts'], array_flip(['today', 'yesterday', 'previous', 'all'])));
+        // EO-03 Orders home: data is the orders array; meta/counts/sources sit beside it.
+        $todayBody = $this->api('EO-03_orders_today', 'GET', '/app/orders?tab=today&page=1&per_page=20', [], $h)
+            ->assertJsonStructure([
+                'data' => [['key', 'id', 'origin', 'code', 'status', 'order_date', 'customer' => ['name', 'phone', 'city'], 'builty']],
+                'counts' => ['today', 'yesterday', 'previous', 'all'],
+                'meta' => ['tab', 'today', 'page', 'per_page', 'total', 'last_page', 'ranges'],
+                'sources' => ['website', 'erp'],
+            ])->json();
+        $today = $todayBody['data'];
+        $this->assertSame('today', $todayBody['meta']['tab']);
+        $this->assertSame(['from' => '2026-11-04', 'to' => '2026-11-04'], $todayBody['meta']['ranges']['today']);
+        $this->assertSame(['from' => '2026-11-03', 'to' => '2026-11-03'], $todayBody['meta']['ranges']['yesterday']);
+        $this->assertSame(['from' => '2026-10-26', 'to' => '2026-11-01'], $todayBody['meta']['ranges']['previous']);
+        $this->assertNull($todayBody['meta']['ranges']['all']);
+        $this->assertEqualsCanonicalizing(['web-' . $this->web['today'], 'erp-' . $this->erp(501)], array_column($today, 'key'));
+        $this->assertSame(['today' => 2, 'yesterday' => 2, 'previous' => 2, 'all' => 7], array_intersect_key($todayBody['counts'], array_flip(['today', 'yesterday', 'previous', 'all'])));
 
         // The ERP's own payment status of invoice 502 (ErpSalesSync payment check), shown as a badge only — never amounts.
         DB::table('fmcg_erp_sales')->where('erp_sale_id', 502)->update(['payment_status' => 'partial', 'payment_amount' => 12345.5,
             'payment_paid' => 5000, 'payment_remaining' => 7345.5, 'payment_checked_at' => '2026-11-04 04:30:00']);
         $y = $this->api('EO-03_orders_yesterday', 'GET', '/app/orders?tab=yesterday&page=1&per_page=20', [], $h)->json('data');
-        $this->assertEqualsCanonicalizing(['web-' . $this->web['yesterday'], 'erp-' . $this->erp(502)], array_column($y['orders'], 'key'));
+        $this->assertEqualsCanonicalizing(['web-' . $this->web['yesterday'], 'erp-' . $this->erp(502)], array_column($y, 'key'));
         $p = $this->api('EO-03_orders_previous', 'GET', '/app/orders?tab=previous&page=1&per_page=20', [], $h)->json('data');
-        $this->assertEqualsCanonicalizing(['web-' . $this->web['lastWeek'], 'erp-' . $this->erp(503)], array_column($p['orders'], 'key'));
-        $all = $this->api('EO-03_orders_all', 'GET', '/app/orders?tab=all&page=1&per_page=5', [], $h)->json('data');
-        $this->assertSame([7, 2, 5], [$all['meta']['total'], $all['meta']['last_page'], count($all['orders'])]);
-        $this->api('EO-03_orders_all_page2', 'GET', '/app/orders?tab=all&page=2&per_page=5', [], $h)->assertJsonPath('data.meta.page', 2);
+        $this->assertEqualsCanonicalizing(['web-' . $this->web['lastWeek'], 'erp-' . $this->erp(503)], array_column($p, 'key'));
+        $allBody = $this->api('EO-03_orders_all', 'GET', '/app/orders?tab=all&page=1&per_page=5', [], $h)->json();
+        $this->assertSame([7, 2, 5], [$allBody['meta']['total'], $allBody['meta']['last_page'], count($allBody['data'])]);
+        $this->api('EO-03_orders_all_page2', 'GET', '/app/orders?tab=all&page=2&per_page=5', [], $h)->assertJsonPath('meta.page', 2);
 
         // EO-03 search / EO-04 filter sheet: every filter is applied by the server; an empty answer is a 200.
         $s = $this->api('EO-03_orders_search', 'GET', '/app/orders?tab=all&q=TEST-INV-502', [], $h)->json('data');
-        $this->assertSame(['erp-' . $this->erp(502)], array_column($s['orders'], 'key'));
+        $this->assertSame(['erp-' . $this->erp(502)], array_column($s, 'key'));
         $this->api('EO-04_orders_filtered', 'GET', '/app/orders?tab=all&origin=website&status=delivered&builty=pending&from=2026-11-01&to=2026-11-04', [], $h)
-            ->assertJsonPath('data.meta.total', 1);
+            ->assertJsonPath('meta.total', 1);
         $this->api('EO-03_orders_empty', 'GET', '/app/orders?tab=today&q=no-such-order-zz', [], $h)
-            ->assertJsonPath('data.orders', [])->assertJsonPath('data.meta.total', 0);
+            ->assertJsonPath('data', [])->assertJsonPath('meta.total', 0);
 
-        // EO-05 Order detail (website) and EO-06 ERP sale detail (mixed invoice: England lines only, whole-invoice total flag).
+        // EO-05 Order detail (website) and EO-06 ERP sale detail — data is the order object (no nested "order").
         $wid = $this->web['today'];
         $wcode = 'ENG-' . (1000 + $wid);
         $this->api('EO-05_order_detail', 'GET', "/app/orders/{$wid}", [], $h)
-            ->assertJsonStructure(['data' => ['order' => ['id', 'origin', 'code', 'status', 'source', 'order_date', 'customer', 'items', 'builty', 'history', 'erp_link']]]);
+            ->assertJsonStructure(['data' => ['id', 'origin', 'code', 'status', 'source', 'order_date', 'customer', 'items', 'builty', 'history', 'erp_link']]);
         $this->api('EO-05_order_not_found', 'GET', '/app/orders/999999', [], $h, 404)->assertJsonPath('data.reason', 'order_not_found');
         $eid = $this->erp(502);
-        $erp = $this->api('EO-06_erp_sale_detail', 'GET', "/app/erp-sales/{$eid}", [], $h)->json('data.order');
+        $erp = $this->api('EO-06_erp_sale_detail', 'GET', "/app/erp-sales/{$eid}", [], $h)->json('data');
         $this->assertSame('erp', $erp['origin']);
         $this->assertSame(2, $erp['erp']['other_company_lines']);
         $this->assertArrayNotHasKey('unit_price', $erp['items'][0]);
         $this->assertSame(['partial', 'whole_invoice', 'erp'], [$erp['payment']['status'], $erp['payment']['scope'], $erp['payment']['source']]);
-        $this->assertSame('partial', collect($y['orders'])->firstWhere('origin', 'erp')['payment']['status']);
+        $this->assertSame('partial', collect($y)->firstWhere('origin', 'erp')['payment']['status']);
 
         // EO-07 Delivery edit sheet (PATCH, website and ERP): saved, cleared, validation, wrong order code.
         $this->api('EO-07_delivery_save', 'PATCH', "/app/orders/{$wid}/delivery",
             ['order_code' => $wcode, 'delivery_date' => '2026-11-05', 'pandi_name' => 'TEST Pandi', 'adda_name' => 'TEST Adda'], $h)
-            ->assertJsonPath('data.order.delivery_date', '2026-11-05')->assertJsonPath('data.order.adda_name', 'TEST Adda');
+            ->assertJsonPath('data.delivery_date', '2026-11-05')->assertJsonPath('data.adda_name', 'TEST Adda');
         $this->api('EO-07_delivery_validation', 'PATCH', "/app/orders/{$wid}/delivery", ['order_code' => $wcode, 'delivery_date' => '2026-02-30'], $h, 422)
             ->assertJsonStructure(['data' => ['fields' => ['delivery_date']]]);
         $this->api('EO-07_delivery_mismatch', 'PATCH', "/app/orders/{$wid}/delivery", ['order_code' => 'ENG-1', 'adda_name' => 'x'], $h, 409)
             ->assertJsonPath('data.reason', 'order_mismatch');
         $this->api('EO-07_erp_delivery_save', 'PATCH', "/app/erp-sales/{$eid}/delivery", ['order_code' => 'TEST-INV-502', 'delivery_date' => '2026-11-06'], $h)
-            ->assertJsonPath('data.order.delivery_date', '2026-11-06');
+            ->assertJsonPath('data.delivery_date', '2026-11-06');
 
         // EO-09 Builty upload (front first, then back), EO-08 Builty viewer + signed image URL.
         $this->api('EO-09_builty_upload_missing', 'POST', "/app/orders/{$wid}/builty/front", ['order_code' => $wcode], $h, 422, true);

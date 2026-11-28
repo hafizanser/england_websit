@@ -47,7 +47,8 @@ export default function BuiltyUpload({ origin = 'website' }) {
   const load = useCallback(async () => {
     setLoading(true); setError(null);
     try {
-      setOrder((await Api.order(id, undefined, origin)).order);
+      const r = await Api.order(id, undefined, origin);
+      setOrder(r?.order || r);
     } catch (e) {
       setError(e);
     } finally {

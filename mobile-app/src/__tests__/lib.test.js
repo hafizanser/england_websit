@@ -74,7 +74,11 @@ describe('api client (app envelope)', () => {
   afterEach(() => { vi.unstubAllGlobals(); setToken(null); setUnauthorizedHandler(null); });
 
   it('sends the bearer token, drops empty query values and returns data', async () => {
-    const fetchMock = vi.fn(async () => new Response(ok({ orders: [{ id: 1 }], meta: {}, counts: {} }), { status: 200 }));
+    // New shape: data is the orders array; meta/counts sit beside it.
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({
+      error: false, message: 'ok', code: 200,
+      data: [{ id: 1 }], meta: { tab: 'today' }, counts: { today: 1 },
+    }), { status: 200 }));
     vi.stubGlobal('fetch', fetchMock);
     setToken('abc');
     const r = await Api.orders({ tab: 'today', q: '', status: undefined, page: 2 });
@@ -82,6 +86,24 @@ describe('api client (app envelope)', () => {
     expect(url).toMatch(/\/app\/orders\?tab=today&page=2$/);
     expect(init.headers.Authorization).toBe('Bearer abc');
     expect(r.orders[0].id).toBe(1);
+    expect(r.meta.tab).toBe('today');
+    expect(r.counts.today).toBe(1);
+  });
+
+  it('still accepts the legacy data.orders list shape', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(ok({ orders: [{ id: 9 }], meta: { tab: 'all' }, counts: {} }), { status: 200 })));
+    const r = await Api.orders({ tab: 'all' });
+    expect(r.orders[0].id).toBe(9);
+    expect(r.meta.tab).toBe('all');
+  });
+
+  it('treats an empty orders list as data: []', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({
+      error: false, message: 'ok', code: 200, data: [], meta: { total: 0 }, counts: { today: 0 },
+    }), { status: 200 })));
+    const r = await Api.orders({ tab: 'today' });
+    expect(r.orders).toEqual([]);
+    expect(r.meta.total).toBe(0);
   });
 
   it('maps data.reason to Urdu, keeps fields, and signs out on 401', async () => {

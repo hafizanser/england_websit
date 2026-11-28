@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 
 namespace Tests\Feature;
 
@@ -134,10 +134,10 @@ class OrderAppApiTest extends TestCase
         $get = fn ($q) => $this->envelope($this->withHeader('Authorization', 'Bearer ' . $t)->getJson('/app/orders?' . $q), 200);
 
         $r = $get('tab=today');
-        $this->assertSame(['today' => 2, 'yesterday' => 1, 'previous' => 0, 'all' => 4, 'tomorrow' => 0], $r->json('data.counts'));
-        $this->assertEqualsCanonicalizing([$this->ids['today'], $this->ids['todayLate']], array_column($r->json('data.orders'), 'id'));
-        $this->assertSame('2026-11-04', $r->json('data.meta.today'));
-        $card = collect($r->json('data.orders'))->firstWhere('id', $this->ids['today']);
+        $this->assertSame(['today' => 2, 'yesterday' => 1, 'previous' => 0, 'all' => 4, 'tomorrow' => 0], $r->json('counts'));
+        $this->assertEqualsCanonicalizing([$this->ids['today'], $this->ids['todayLate']], array_column($r->json('data'), 'id'));
+        $this->assertSame('2026-11-04', $r->json('meta.today'));
+        $card = collect($r->json('data'))->firstWhere('id', $this->ids['today']);
         $this->assertSame($this->code('today'), $card['code']);
         $this->assertSame(['name' => 'TEST علی کریانہ', 'phone' => '03001234567', 'city' => 'Lahore'], $card['customer']);
         $this->assertSame(2, $card['items_count']);
@@ -148,7 +148,7 @@ class OrderAppApiTest extends TestCase
         $this->assertSame(0, $card['builty']['uploaded_count']);
         $this->assertFalse($card['builty']['complete']);
         // No price, total or discount anywhere in the list.
-        $json = json_encode($r->json('data.orders'));
+        $json = json_encode($r->json('data'));
         foreach (['total', 'price', 'discount', 'subtotal', 'line_total'] as $k) {
             $this->assertStringNotContainsString('"' . $k . '"', $json, "list must not expose $k");
         }
@@ -157,30 +157,30 @@ class OrderAppApiTest extends TestCase
         // (18 Nov 2026: the delivery date never moves an order between the date lists).
         $this->withHeader('Authorization', 'Bearer ' . $t)->patchJson("/app/orders/{$this->ids['yesterday']}/delivery", ['delivery_date' => '2026-11-05', 'pandi_name' => 'Akram Pandi', 'adda_name' => 'Badami Bagh Adda'])->assertOk();
         $r = $get('tab=tomorrow');
-        $this->assertSame([], array_column($r->json('data.orders'), 'id'));
-        $this->assertSame(['today' => 2, 'yesterday' => 1, 'previous' => 0, 'all' => 4, 'tomorrow' => 0], $r->json('data.counts'));
+        $this->assertSame([], array_column($r->json('data'), 'id'));
+        $this->assertSame(['today' => 2, 'yesterday' => 1, 'previous' => 0, 'all' => 4, 'tomorrow' => 0], $r->json('counts'));
         // 19 Nov 2026: 3 Nov is Yesterday (business day 4 Nov); Previous is the previous calendar week (26 Oct – 1 Nov).
-        $prev = collect($get('tab=yesterday')->json('data.orders'))->keyBy('id');
+        $prev = collect($get('tab=yesterday')->json('data'))->keyBy('id');
         $this->assertSame('Badami Bagh Adda', $prev[$this->ids['yesterday']]['adda_name']);
         $this->assertSame('2026-11-05', $prev[$this->ids['yesterday']]['delivery_date']);
         $this->assertSame('2026-11-03', $prev[$this->ids['yesterday']]['effective_date']);
 
         // Search and filters still work.
-        $this->assertSame(2, $get('tab=all&q=' . urlencode('علی'))->json('data.meta.total'));
-        $this->assertSame(2, $get('tab=all&q=' . urlencode('+92 321 7654321'))->json('data.meta.total'));
-        $this->assertSame([$this->ids['old']], array_column($get('tab=all&q=' . $this->code('old'))->json('data.orders'), 'id'));
-        $this->assertSame(1, $get('tab=all&status=cancelled')->json('data.meta.total'));
-        $this->assertSame(3, $get('tab=all&from=2026-11-04')->json('data.meta.total'));
-        $this->assertSame(1, $get('tab=all&to=2026-10-31')->json('data.meta.total'));
+        $this->assertSame(2, $get('tab=all&q=' . urlencode('علی'))->json('meta.total'));
+        $this->assertSame(2, $get('tab=all&q=' . urlencode('+92 321 7654321'))->json('meta.total'));
+        $this->assertSame([$this->ids['old']], array_column($get('tab=all&q=' . $this->code('old'))->json('data'), 'id'));
+        $this->assertSame(1, $get('tab=all&status=cancelled')->json('meta.total'));
+        $this->assertSame(3, $get('tab=all&from=2026-11-04')->json('meta.total'));
+        $this->assertSame(1, $get('tab=all&to=2026-10-31')->json('meta.total'));
         $p = $get('tab=all&per_page=5&page=1');
-        $this->assertSame(1, $p->json('data.meta.last_page'));
-        $this->assertCount(4, $p->json('data.orders'));
+        $this->assertSame(1, $p->json('meta.last_page'));
+        $this->assertCount(4, $p->json('data'));
     }
 
     public function test_order_detail_has_products_and_customer_without_prices(): void
     {
         $r = $this->envelope($this->api('GET', "/app/orders/{$this->ids['today']}"), 200);
-        $o = $r->json('data.order');
+        $o = $r->json('data');
         $this->assertSame(['name' => 'TEST علی کریانہ', 'phone' => '03001234567', 'address' => 'Shop 4, Akbari Mandi', 'city' => 'Lahore'], $o['customer']);
         $this->assertSame(['England Classic Razer', 'England 5G Razor'], array_column($o['items'], 'name'));
         $this->assertSame([2, 5], array_column($o['items'], 'qty'));
@@ -218,8 +218,8 @@ class OrderAppApiTest extends TestCase
         $this->assertFalse($r->json('data.builty.back.uploaded'));
         $this->assertSame(1, $r->json('data.builty.uploaded_count'));
         $this->assertTrue($r->json('data.builty.complete'));
-        $this->assertSame([$id], array_column($this->withHeaders($h)->getJson('/app/orders?tab=all&builty=uploaded')->json('data.orders'), 'id'));
-        $this->assertSame([], array_column($this->withHeaders($h)->getJson('/app/orders?tab=all&builty=partial')->json('data.orders'), 'id'));
+        $this->assertSame([$id], array_column($this->withHeaders($h)->getJson('/app/orders?tab=all&builty=uploaded')->json('data'), 'id'));
+        $this->assertSame([], array_column($this->withHeaders($h)->getJson('/app/orders?tab=all&builty=partial')->json('data'), 'id'));
         $this->assertStringNotContainsString('pandi-slips', json_encode($r->json()), 'no private storage path in responses');
         $this->assertStringNotContainsString($this->slips, json_encode($r->json()));
 
@@ -233,11 +233,11 @@ class OrderAppApiTest extends TestCase
         $this->assertCount(2, File::files($this->slips . '/' . $id));
 
         // Builty filter: complete vs missing.
-        $this->assertSame([$id], array_column($this->withHeaders($h)->getJson('/app/orders?tab=all&builty=uploaded')->json('data.orders'), 'id'));
-        $this->assertSame(3, $this->withHeaders($h)->getJson('/app/orders?tab=all&builty=pending')->json('data.meta.total'));
+        $this->assertSame([$id], array_column($this->withHeaders($h)->getJson('/app/orders?tab=all&builty=uploaded')->json('data'), 'id'));
+        $this->assertSame(3, $this->withHeaders($h)->getJson('/app/orders?tab=all&builty=pending')->json('meta.total'));
 
         // Cards: complete for this order only.
-        $cards = collect($this->withHeaders($h)->getJson('/app/orders?tab=today')->json('data.orders'))->keyBy('id');
+        $cards = collect($this->withHeaders($h)->getJson('/app/orders?tab=today')->json('data'))->keyBy('id');
         $this->assertTrue($cards[$id]['builty']['complete']);
         $this->assertSame(0, $cards[$this->ids['todayLate']]['builty']['uploaded_count']);
 
@@ -308,9 +308,9 @@ class OrderAppApiTest extends TestCase
         $this->api('PATCH', "/app/orders/{$id}/delivery", ['pandi_name' => str_repeat('x', 121)])->assertStatus(422);
         $this->api('PATCH', "/app/orders/{$id}/delivery", ['order_code' => 'ENG-1', 'pandi_name' => 'X'])->assertStatus(409);
         $this->api('PATCH', "/app/orders/{$id}/delivery", ['pandi_name' => '  Akram   Pandi ', 'adda_name' => 'لاری اڈہ'])->assertOk()
-            ->assertJsonPath('data.order.pandi_name', 'Akram Pandi')->assertJsonPath('data.order.adda_name', 'لاری اڈہ');
+            ->assertJsonPath('data.pandi_name', 'Akram Pandi')->assertJsonPath('data.adda_name', 'لاری اڈہ');
         $this->api('PATCH', "/app/orders/{$id}/delivery", ['pandi_name' => '', 'delivery_date' => ''])->assertOk()
-            ->assertJsonPath('data.order.pandi_name', null)->assertJsonPath('data.order.adda_name', 'لاری اڈہ');
+            ->assertJsonPath('data.pandi_name', null)->assertJsonPath('data.adda_name', 'لاری اڈہ');
         $this->assertSame('cancelled', DB::table('fmcg_orders')->where('id', $id)->value('status'));
     }
 
@@ -412,19 +412,19 @@ class OrderAppApiTest extends TestCase
         // Over the API: the same lists, the server's business day and ranges, and the card's list day = the order date.
         CarbonImmutable::setTestNow(CarbonImmutable::parse($before, 'UTC'));
         $r = $this->api('GET', '/app/orders?tab=previous')->assertOk();
-        $this->assertSame('previous', $r->json('data.meta.tab'));
-        $this->assertSame('2026-11-04', $r->json('data.meta.today'));
-        $this->assertSame(['from' => '2026-10-26', 'to' => '2026-11-01'], $r->json('data.meta.ranges.previous'));
-        $this->assertSame(4, $r->json('data.meta.total'));
-        $this->assertSame(['today', 'yesterday', 'previous', 'all', 'tomorrow'], array_keys($r->json('data.counts')));
-        $cards = collect($r->json('data.orders'))->keyBy('key');
+        $this->assertSame('previous', $r->json('meta.tab'));
+        $this->assertSame('2026-11-04', $r->json('meta.today'));
+        $this->assertSame(['from' => '2026-10-26', 'to' => '2026-11-01'], $r->json('meta.ranges.previous'));
+        $this->assertSame(4, $r->json('meta.total'));
+        $this->assertSame(['today', 'yesterday', 'previous', 'all', 'tomorrow'], array_keys($r->json('counts')));
+        $cards = collect($r->json('data'))->keyBy('key');
         $this->assertSame('2026-11-04', $cards[$e($erpPrevMon)]['delivery_date']);
         $this->assertSame('2026-10-26', $cards[$e($erpPrevMon)]['effective_date']);
         $y = $this->api('GET', '/app/orders?tab=yesterday')->assertOk();
-        $this->assertSame('yesterday', $y->json('data.meta.tab'));
-        $this->assertSame(2, $y->json('data.counts.yesterday'));
-        $this->assertSame('2026-11-04', $this->api('GET', '/app/orders/' . $laterDelivery)->json('data.order.effective_date'));
-        $this->assertSame('2026-11-03', $this->api('GET', '/app/erp-sales/' . $erpYesterday)->json('data.order.effective_date'));
+        $this->assertSame('yesterday', $y->json('meta.tab'));
+        $this->assertSame(2, $y->json('counts.yesterday'));
+        $this->assertSame('2026-11-04', $this->api('GET', '/app/orders/' . $laterDelivery)->json('data.effective_date'));
+        $this->assertSame('2026-11-03', $this->api('GET', '/app/erp-sales/' . $erpYesterday)->json('data.effective_date'));
     }
 
     /**
@@ -512,16 +512,16 @@ class OrderAppApiTest extends TestCase
         $paged = [];
         for ($page = 1; $page <= 10; $page++) {
             $r = $this->api('GET', "/app/orders?tab=all&per_page=5&page={$page}")->assertOk();
-            $paged = array_merge($paged, array_column($r->json('data.orders'), 'key'));
-            if (!$r->json('data.meta.has_more')) {
+            $paged = array_merge($paged, array_column($r->json('data'), 'key'));
+            if (!$r->json('meta.has_more')) {
                 break;
             }
         }
-        $this->assertSame(count($all), $r->json('data.counts.all'));
+        $this->assertSame(count($all), $r->json('counts.all'));
         $this->assertEqualsCanonicalizing($all, $paged);
         $this->assertSame(count($paged), count(array_unique($paged)), 'no order twice across pages');
         $y = $this->api('GET', '/app/orders?tab=yesterday')->assertOk();
-        $this->assertEqualsCanonicalizing($byDate['2026-11-18'], array_column($y->json('data.orders'), 'key'));
-        $this->assertSame(count($byDate['2026-11-18']), $y->json('data.counts.yesterday'));
+        $this->assertEqualsCanonicalizing($byDate['2026-11-18'], array_column($y->json('data'), 'key'));
+        $this->assertSame(count($byDate['2026-11-18']), $y->json('counts.yesterday'));
     }
 }

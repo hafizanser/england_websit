@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 
 namespace Tests\Feature;
 
@@ -245,39 +245,39 @@ class ErpSalesAppTest extends TestCase
 
         // Opening a list pulls the ERP sales in — nobody has to add them.
         $r = $get('tab=today');
-        $this->assertSame(['today' => 2, 'yesterday' => 0, 'previous' => 1, 'all' => 4, 'tomorrow' => 1], $r->json('data.counts'));
-        $this->assertTrue($r->json('data.sources.erp.enabled'));
-        $this->assertTrue($r->json('data.sources.erp.ok'));
-        $keys = array_column($r->json('data.orders'), 'key');
+        $this->assertSame(['today' => 2, 'yesterday' => 0, 'previous' => 1, 'all' => 4, 'tomorrow' => 1], $r->json('counts'));
+        $this->assertTrue($r->json('sources.erp.enabled'));
+        $this->assertTrue($r->json('sources.erp.ok'));
+        $keys = array_column($r->json('data'), 'key');
         $this->assertEqualsCanonicalizing(['web-' . $this->webToday, 'erp-' . $this->localId(501)], $keys);
-        $erp = collect($r->json('data.orders'))->firstWhere('origin', 'erp');
+        $erp = collect($r->json('data'))->firstWhere('origin', 'erp');
         $this->assertSame('TEST-INV-501', $erp['code']);
         $this->assertSame('2026-11-04', $erp['order_date']);
         $this->assertNull($erp['delivery_date']);
         $this->assertSame('TEST ERP Pandi', $erp['pandi_name']);
         $this->assertSame(['name' => 'TEST ERP Kiryana 501', 'phone' => '03217654321', 'city' => 'Multan'], $erp['customer']);
         $this->assertSame('2 CTN + 5 PCS', $erp['items'][0]['qty_text']);
-        $web = collect($r->json('data.orders'))->firstWhere('origin', 'website');
+        $web = collect($r->json('data'))->firstWhere('origin', 'website');
         $this->assertSame('ENG-' . (1000 + $this->webToday), $web['code']);
 
-        $this->assertSame(['TEST-INV-502'], array_column($get('tab=tomorrow')->json('data.orders'), 'code'));
-        $this->assertSame(['TEST-INV-503'], array_column($get('tab=previous')->json('data.orders'), 'code'));
+        $this->assertSame(['TEST-INV-502'], array_column($get('tab=tomorrow')->json('data'), 'code'));
+        $this->assertSame(['TEST-INV-503'], array_column($get('tab=previous')->json('data'), 'code'));
 
         // Source filter and pagination.
-        $this->assertSame(3, $get('tab=all&origin=erp')->json('data.meta.total'));
-        $this->assertSame(1, $get('tab=all&origin=website')->json('data.meta.total'));
+        $this->assertSame(3, $get('tab=all&origin=erp')->json('meta.total'));
+        $this->assertSame(1, $get('tab=all&origin=website')->json('meta.total'));
         $p1 = $get('tab=all&per_page=5&page=1');
-        $this->assertSame(4, $p1->json('data.meta.total'));
-        $this->assertFalse($p1->json('data.meta.has_more'));
-        $this->assertSame(['TEST-INV-501'], array_column($get('tab=all&q=INV-501')->json('data.orders'), 'code'));
+        $this->assertSame(4, $p1->json('meta.total'));
+        $this->assertFalse($p1->json('meta.has_more'));
+        $this->assertSame(['TEST-INV-501'], array_column($get('tab=all&q=INV-501')->json('data'), 'code'));
 
         // A delivery date set in the app never moves an ERP sale between tabs (18 Nov 2026): the lists follow
         // the ERP invoice date, which is kept as it is.
         $id = $this->localId(503);
         $this->withHeader('Authorization', 'Bearer ' . $t)->patchJson("/app/erp-sales/{$id}/delivery", ['delivery_date' => '2026-11-04', 'order_code' => 'TEST-INV-503'])->assertOk();
-        $this->assertNotContains('TEST-INV-503', array_column($get('tab=today')->json('data.orders'), 'code'));
-        $this->assertSame(['TEST-INV-503'], array_column($get('tab=previous')->json('data.orders'), 'code'));
-        $this->assertSame(['today' => 2, 'yesterday' => 0, 'previous' => 1, 'all' => 4, 'tomorrow' => 1], $get('tab=all')->json('data.counts'));
+        $this->assertNotContains('TEST-INV-503', array_column($get('tab=today')->json('data'), 'code'));
+        $this->assertSame(['TEST-INV-503'], array_column($get('tab=previous')->json('data'), 'code'));
+        $this->assertSame(['today' => 2, 'yesterday' => 0, 'previous' => 1, 'all' => 4, 'tomorrow' => 1], $get('tab=all')->json('counts'));
         $this->assertSame('2026-10-28', substr((string) DB::table('fmcg_erp_sales')->where('id', $id)->value('sale_date'), 0, 10));
     }
 
@@ -288,7 +288,7 @@ class ErpSalesAppTest extends TestCase
         $h = ['Authorization' => 'Bearer ' . $t];
         $id = $this->localId(501);
 
-        $o = $this->withHeaders($h)->getJson("/app/erp-sales/{$id}")->assertOk()->json('data.order');
+        $o = $this->withHeaders($h)->getJson("/app/erp-sales/{$id}")->assertOk()->json('data');
         $this->assertSame('erp', $o['origin']);
         $this->assertSame('TEST-INV-501', $o['code']);
         $this->assertSame(501, $o['erp']['sale_id']);
@@ -302,7 +302,7 @@ class ErpSalesAppTest extends TestCase
         $this->assertSame(0, DB::table('fmcg_erp_sale_deliveries')->count());
 
         $o = $this->withHeaders($h)->patchJson("/app/erp-sales/{$id}/delivery", ['delivery_date' => '2026-11-06', 'pandi_name' => 'TEST App Pandi', 'adda_name' => 'TEST App Adda', 'order_code' => 'TEST-INV-501'])
-            ->assertOk()->json('data.order');
+            ->assertOk()->json('data');
         $this->assertSame(['2026-11-06', 'TEST App Pandi', 'TEST App Adda', false], [$o['delivery_date'], $o['pandi_name'], $o['adda_name'], $o['pandi_from_erp']]);
         $this->assertSame('TEST ERP Pandi', $o['erp']['pandi_name']); // ERP's own value still shown as the ERP's
         // A later sync never overwrites what the app saved.
@@ -310,7 +310,7 @@ class ErpSalesAppTest extends TestCase
         $this->erpSales[501]['pandi_name'] = 'TEST ERP Pandi 2';
         CarbonImmutable::setTestNow(CarbonImmutable::parse('2026-11-04 05:10:00', 'UTC'));
         (new ErpSalesSync())->run();
-        $o = $this->withHeaders($h)->getJson("/app/erp-sales/{$id}")->assertOk()->json('data.order');
+        $o = $this->withHeaders($h)->getJson("/app/erp-sales/{$id}")->assertOk()->json('data');
         $this->assertSame(['TEST App Pandi', '2026-11-06'], [$o['pandi_name'], $o['delivery_date']]);
         // Website orders untouched; id spaces kept apart.
         $this->assertSame(0, DB::table('fmcg_order_deliveries')->count());
@@ -329,20 +329,20 @@ class ErpSalesAppTest extends TestCase
         $h = ['Authorization' => 'Bearer ' . $this->token()];
         $id = $this->localId(504);
 
-        $o = $this->withHeaders($h)->getJson("/app/erp-sales/{$id}")->assertOk()->json('data.order');
+        $o = $this->withHeaders($h)->getJson("/app/erp-sales/{$id}")->assertOk()->json('data');
         $this->assertSame(['England Today Razor'], array_column($o['items'], 'name'));
         $this->assertSame(2, $o['erp']['other_company_lines']);
         $this->assertSame('whole_invoice', $o['total_scope']);
         $this->assertEquals(40100.0, $o['total']);   // the ERP invoice's own figure, not an England-only guess
-        $card = collect($this->withHeaders($h)->getJson('/app/orders?tab=all&origin=erp')->assertOk()->json('data.orders'))->firstWhere('id', $id);
+        $card = collect($this->withHeaders($h)->getJson('/app/orders?tab=all&origin=erp')->assertOk()->json('data'))->firstWhere('id', $id);
         $this->assertSame(1, $card['items_count']);
         $this->assertArrayNotHasKey('total', $card);
 
         // A plain England invoice: nothing left out.
-        $plain = $this->withHeaders($h)->getJson('/app/erp-sales/' . $this->localId(501))->assertOk()->json('data.order');
+        $plain = $this->withHeaders($h)->getJson('/app/erp-sales/' . $this->localId(501))->assertOk()->json('data');
         $this->assertSame(0, $plain['erp']['other_company_lines']);
         // Website orders keep their own order total.
-        $this->assertSame('order', $this->withHeaders($h)->getJson('/app/orders/' . $this->webToday)->assertOk()->json('data.order.total_scope'));
+        $this->assertSame('order', $this->withHeaders($h)->getJson('/app/orders/' . $this->webToday)->assertOk()->json('data.total_scope'));
     }
 
     public function test_builty_images_attach_to_the_exact_erp_sale(): void
@@ -367,7 +367,7 @@ class ErpSalesAppTest extends TestCase
 
         $b = $this->withHeaders($h)->getJson("/app/erp-sales/{$id}/builty")->assertOk();
         $this->assertSame(1, $b->json('data.builty.uploaded_count'));
-        $card = collect($this->withHeaders($h)->getJson('/app/orders?tab=tomorrow')->json('data.orders'))->firstWhere('code', 'TEST-INV-502');
+        $card = collect($this->withHeaders($h)->getJson('/app/orders?tab=tomorrow')->json('data'))->firstWhere('code', 'TEST-INV-502');
         $this->assertTrue($card['builty']['front']['uploaded']);
         // The website order with the same numeric id has no image.
         $this->assertSame(0, DB::table('fmcg_order_deliveries')->count());
@@ -379,18 +379,18 @@ class ErpSalesAppTest extends TestCase
         $h = ['Authorization' => 'Bearer ' . $t];
         $this->erpDown = true;
         $r = $this->withHeaders($h)->getJson('/app/orders?tab=today')->assertOk();
-        $this->assertSame(1, $r->json('data.meta.total'));
-        $this->assertFalse($r->json('data.sources.erp.ok'));
-        $this->assertSame('erp_unreachable', $r->json('data.sources.erp.error'));
+        $this->assertSame(1, $r->json('meta.total'));
+        $this->assertFalse($r->json('sources.erp.ok'));
+        $this->assertSame('erp_unreachable', $r->json('sources.erp.error'));
         $this->withHeaders($h)->postJson('/app/erp-sales/sync')->assertStatus(502)->assertJsonPath('data.reason', 'erp_unreachable');
 
         $this->erpDown = false;
         $this->withHeaders($h)->postJson('/app/erp-sales/sync')->assertOk()->assertJsonPath('data.summary.fetched', 3);
-        $this->assertSame(2, $this->withHeaders($h)->getJson('/app/orders?tab=today')->json('data.meta.total'));
+        $this->assertSame(2, $this->withHeaders($h)->getJson('/app/orders?tab=today')->json('meta.total'));
 
         config(['fmcg.erp_sales.url' => '']);
         $r = $this->withHeaders($h)->getJson('/app/orders?tab=today')->assertOk();
-        $this->assertFalse($r->json('data.sources.erp.enabled'));
+        $this->assertFalse($r->json('sources.erp.enabled'));
         $this->withHeaders($h)->postJson('/app/erp-sales/sync')->assertStatus(503)->assertJsonPath('data.reason', 'erp_not_configured');
     }
 
@@ -428,7 +428,7 @@ class ErpSalesAppTest extends TestCase
         $t = $this->token();
         $get = fn ($q) => $this->withHeader('Authorization', 'Bearer ' . $t)->getJson('/app/orders?' . $q)->assertOk();
 
-        $today = collect($get('tab=today')->json('data.orders'))->where('code', 'TEST-INV-601');
+        $today = collect($get('tab=today')->json('data'))->where('code', 'TEST-INV-601');
         $this->assertCount(1, $today);
         $o = $today->first();
         $this->assertSame('erp', $o['origin']);
@@ -438,11 +438,11 @@ class ErpSalesAppTest extends TestCase
         // Pull-to-refresh and another list load: still one copy, still in Today, nowhere else wrongly.
         $this->withHeader('Authorization', 'Bearer ' . $t)->postJson('/app/erp-sales/sync')->assertOk();
         $this->assertSame(1, DB::table('fmcg_erp_sales')->where('erp_sale_id', 601)->count());
-        $this->assertCount(1, collect($get('tab=today')->json('data.orders'))->where('code', 'TEST-INV-601'));
-        $this->assertCount(0, collect($get('tab=tomorrow')->json('data.orders'))->where('code', 'TEST-INV-601'));
-        $this->assertCount(1, collect($get('tab=all&origin=erp')->json('data.orders'))->where('code', 'TEST-INV-601'));
+        $this->assertCount(1, collect($get('tab=today')->json('data'))->where('code', 'TEST-INV-601'));
+        $this->assertCount(0, collect($get('tab=tomorrow')->json('data'))->where('code', 'TEST-INV-601'));
+        $this->assertCount(1, collect($get('tab=all&origin=erp')->json('data'))->where('code', 'TEST-INV-601'));
         $this->withHeader('Authorization', 'Bearer ' . $t)->getJson('/app/erp-sales/' . $this->localId(601))->assertOk()
-            ->assertJsonPath('data.order.items.0.qty_text', '1 Carton');
+            ->assertJsonPath('data.items.0.qty_text', '1 Carton');
     }
 
     // ---- Builty photo of an ERP sale → the ERP sale's Attachments (App\Services\ErpBuiltyPush) ----
@@ -616,7 +616,7 @@ class ErpSalesAppTest extends TestCase
         }
         $this->assertSame(6, DB::table('fmcg_erp_sales')->whereBetween('erp_sale_id', [610, 615])->where('erp_customer_id', 77)->count());
         $token = $this->token();
-        $list = $this->withHeader('Authorization', 'Bearer ' . $token)->getJson('/app/orders?tab=all&origin=erp&per_page=100')->assertOk()->json('data.orders');
+        $list = $this->withHeader('Authorization', 'Bearer ' . $token)->getJson('/app/orders?tab=all&origin=erp&per_page=100')->assertOk()->json('data');
         $codes = collect($list)->pluck('code')->filter(fn ($c) => str_starts_with((string) $c, 'TEST-INV-6'))->values();
         $this->assertCount(12, $codes);
         $this->assertSame($codes->unique()->count(), $codes->count());
@@ -747,12 +747,12 @@ class ErpSalesAppTest extends TestCase
         // week (Mon 26 Oct – Sun 1 Nov for business day 4 Nov) — only TEST-INV-503 (28 Oct), not the older history.
         $t = $this->token();
         $get = fn ($q) => $this->withHeader('Authorization', 'Bearer ' . $t)->getJson('/app/orders?' . $q)->assertOk();
-        $this->assertSame(456, $get('tab=all')->json('data.meta.total'), '455 ERP sales + 1 website order');
-        $this->assertSame(455, $get('tab=all&origin=erp')->json('data.meta.total'));
-        $this->assertSame(['TEST-INV-503'], array_column($get('tab=previous&origin=erp')->json('data.orders'), 'code'), 'Previous: the previous calendar week only');
-        $this->assertSame(['TEST-INV-501', 'TEST-INV-601'], collect($get('tab=today&origin=erp')->json('data.orders'))->pluck('code')->sort()->values()->all());
-        $this->assertSame(['TEST-INV-502'], array_column($get('tab=tomorrow&origin=erp')->json('data.orders'), 'code'));
-        $last = $get('tab=all&origin=erp&per_page=50&page=' . (int) ceil(455 / 50))->json('data.orders');
+        $this->assertSame(456, $get('tab=all')->json('meta.total'), '455 ERP sales + 1 website order');
+        $this->assertSame(455, $get('tab=all&origin=erp')->json('meta.total'));
+        $this->assertSame(['TEST-INV-503'], array_column($get('tab=previous&origin=erp')->json('data'), 'code'), 'Previous: the previous calendar week only');
+        $this->assertSame(['TEST-INV-501', 'TEST-INV-601'], collect($get('tab=today&origin=erp')->json('data'))->pluck('code')->sort()->values()->all());
+        $this->assertSame(['TEST-INV-502'], array_column($get('tab=tomorrow&origin=erp')->json('data'), 'code'));
+        $last = $get('tab=all&origin=erp&per_page=50&page=' . (int) ceil(455 / 50))->json('data');
         $this->assertSame('2024-01-03', end($last)['order_date'], 'the oldest invoice is reachable at the end of All');
     }
 
