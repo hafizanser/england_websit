@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 
 namespace Tests\Feature;
 
@@ -192,11 +192,11 @@ class ScreenApiContractTest extends TestCase
         $this->api('EO-02_login_invalid', 'POST', '/app/auth/login', ['username' => 'teamlead', 'password' => 'wrong'], [], 401);
         $this->api('EO-02_login_validation', 'POST', '/app/auth/login', [], [], 422)->assertJsonStructure(['data' => ['reason', 'fields']]);
         $token = $this->api('EO-02_login', 'POST', '/app/auth/login', ['username' => 'teamlead', 'password' => 'secret-pass'])
-            ->assertJsonStructure(['data' => ['token', 'user' => ['id', 'username', 'role']]])->json('data.token');
+            ->assertJsonStructure(['data' => ['token', 'id', 'username', 'role']])->json('data.token');
         $h = ['Authorization' => 'Bearer ' . $token];
 
         // EO-01 Splash / session restore and every protected call without a token.
-        $this->api('EO-01_me', 'GET', '/app/auth/me', [], $h)->assertJsonPath('data.user.username', 'teamlead');
+        $this->api('EO-01_me', 'GET', '/app/auth/me', [], $h)->assertJsonPath('data.username', 'teamlead');
         $this->api('EO-01_me_unauthenticated', 'GET', '/app/auth/me', [], [], 401)->assertJsonPath('data.reason', 'unauthenticated');
 
         // EO-03 Orders home: data is the orders array; meta/counts/sources sit beside it.
@@ -296,10 +296,13 @@ class ScreenApiContractTest extends TestCase
         // EO-13 Notifications (and the unread dot on EO-03 / EO-11): list, open one, mark all.
         DB::table('fmcg_app_notifications')->insert(['type' => 'order.new', 'title' => 'TEST New order ' . $wcode, 'body' => 'TEST Ali Kiryana · Lahore',
             'route' => "/orders/{$wid}", 'dedupe_key' => 'test-contract-1', 'created_at' => '2026-11-04 04:00:00']);
-        $n = $this->api('EO-13_notifications', 'GET', '/app/notifications', [], $h)
-            ->assertJsonStructure(['data' => ['notifications' => [['id', 'type', 'title', 'body', 'route', 'read', 'createdAt']], 'unread']])->json('data');
-        $this->assertGreaterThanOrEqual(1, $n['unread']);
-        $this->api('EO-13_notification_read', 'POST', '/app/notifications/' . $n['notifications'][0]['id'] . '/read', [], $h)->assertJsonPath('data.notification.read', true);
+        $nBody = $this->api('EO-13_notifications', 'GET', '/app/notifications', [], $h)
+            ->assertJsonStructure([
+                'data' => [['id', 'type', 'title', 'body', 'route', 'read', 'createdAt']],
+                'unread',
+            ])->json();
+        $this->assertGreaterThanOrEqual(1, $nBody['unread']);
+        $this->api('EO-13_notification_read', 'POST', '/app/notifications/' . $nBody['data'][0]['id'] . '/read', [], $h)->assertJsonPath('data.read', true);
         $this->api('EO-13_notification_not_found', 'POST', '/app/notifications/999999/read', [], $h, 404);
         $this->api('EO-13_notifications_read_all', 'POST', '/app/notifications/read-all', [], $h)->assertJsonStructure(['data' => ['marked']]);
 

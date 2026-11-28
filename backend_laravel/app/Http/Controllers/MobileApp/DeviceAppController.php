@@ -76,7 +76,8 @@ class DeviceAppController extends Controller
             return (int) DB::table('fmcg_app_devices')->insertGetId($values + ['token_hash' => $hash, 'created_at' => $now]);
         });
 
-        return AppApi::ok('Device registered.', ['device' => ['id' => $id, 'registered' => true]]);
+        // data = { id, registered } — no nested "device".
+        return AppApi::ok('Device registered.', ['id' => $id, 'registered' => true]);
     }
 
     public function destroy(Request $request)

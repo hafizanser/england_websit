@@ -15,9 +15,9 @@ use Illuminate\Support\Facades\DB;
  * The same contract as the ERP's shopkeeper inbox (Api\V1\CustomerNotificationController),
  * so the app code mirrors Masoom's — but on the England backend, for England admins:
  *
- *   GET  /app/notifications            → { notifications: [...], unread }
- *   POST /app/notifications/{id}/read  → { notification }   (404 not_found)
- *   POST /app/notifications/read-all   → { marked }
+ *   GET  /app/notifications            → data: [...], unread (sibling)
+ *   POST /app/notifications/{id}/read  → data: { id, type, … }   (404 not_found)
+ *   POST /app/notifications/read-all   → data: { marked }
  *
  * Each row: { id, type, title, body, route, read, createdAt }, newest first, at most 100;
  * `unread` counts every row this admin has not read, not only the ones returned.
@@ -37,10 +37,13 @@ class NotificationAppController extends Controller
                 ->whereColumn('r.notification_id', 'n.id')->where('r.admin_id', $adminId))
             ->count();
 
-        return AppApi::ok('Notifications retrieved.', [
-            'notifications' => $rows->map(fn ($r) => $this->row($r))->values()->all(),
-            'unread' => $unread,
-        ]);
+        // data = array of rows (empty → []); unread sits beside data.
+        return AppApi::ok(
+            'Notifications retrieved.',
+            $rows->map(fn ($r) => $this->row($r))->values()->all(),
+            200,
+            ['unread' => $unread]
+        );
     }
 
     public function read(Request $request, int $id)
@@ -53,7 +56,8 @@ class NotificationAppController extends Controller
             'notification_id' => $id, 'admin_id' => $adminId, 'read_at' => now('UTC')->format('Y-m-d H:i:s'),
         ]);
         $row = $this->query($adminId)->where('n.id', $id)->first();
-        return AppApi::ok('Marked as read.', ['notification' => $this->row($row)]);
+        // data = the notification object (no nested "notification").
+        return AppApi::ok('Marked as read.', $this->row($row));
     }
 
     public function readAll(Request $request)

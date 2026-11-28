@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 
 namespace Tests\Feature;
 
@@ -130,7 +130,7 @@ class NotificationAppApiTest extends TestCase
     public function test_empty_inbox_has_the_contract_shape(): void
     {
         $r = $this->inbox($this->token());
-        $r->assertJsonPath('error', false)->assertJsonPath('data.notifications', [])->assertJsonPath('data.unread', 0);
+        $r->assertJsonPath('error', false)->assertJsonPath('data', [])->assertJsonPath('unread', 0);
     }
 
     public function test_a_status_change_by_an_admin_writes_one_row_that_opens_the_order(): void
@@ -140,8 +140,8 @@ class NotificationAppApiTest extends TestCase
         // Same status again: no change, no row.
         $this->withToken($t)->patchJson("/admin/orders/{$this->orderId}/status", ['status' => 'shipped'])->assertOk();
 
-        $r = $this->inbox($t)->assertJsonPath('data.unread', 1);
-        $n = $r->json('data.notifications.0');
+        $r = $this->inbox($t)->assertJsonPath('unread', 1);
+        $n = $r->json('data.0');
         $this->assertSame('order_status', $n['type']);
         $this->assertSame('/orders/' . $this->orderId, $n['route']);
         $this->assertStringContainsString('ENG-' . (1000 + $this->orderId), $n['title']);
@@ -153,7 +153,7 @@ class NotificationAppApiTest extends TestCase
 
         // A further real move (shipped → delivered) is a separate event.
         $this->withToken($t)->patchJson("/admin/orders/{$this->orderId}/status", ['status' => 'delivered'])->assertOk();
-        $this->inbox($t)->assertJsonPath('data.unread', 2)->assertJsonCount(2, 'data.notifications');
+        $this->inbox($t)->assertJsonPath('unread', 2)->assertJsonCount(2, 'data');
     }
 
     public function test_new_order_event_is_written_once_and_never_shows_prices(): void
@@ -164,7 +164,7 @@ class NotificationAppApiTest extends TestCase
         $svc->orderCreated($detail);
         $svc->orderCreated($detail); // retried hook → still one row
 
-        $rows = $this->inbox($this->token())->assertJsonPath('data.unread', 1)->json('data.notifications');
+        $rows = $this->inbox($this->token())->assertJsonPath('unread', 1)->json('data');
         $this->assertCount(1, $rows);
         $this->assertSame('order_created', $rows[0]['type']);
         $this->assertSame('نیا آرڈر — ENG-' . (1000 + $this->orderId), $rows[0]['title']);
@@ -179,22 +179,22 @@ class NotificationAppApiTest extends TestCase
         $lead = $this->token();
         $this->withToken($lead)->patchJson("/admin/orders/{$this->orderId}/status", ['status' => 'confirmed'])->assertOk();
         $this->withToken($lead)->patchJson("/admin/orders/{$this->orderId}/status", ['status' => 'packed'])->assertOk();
-        $ids = collect($this->inbox($lead)->json('data.notifications'))->pluck('id')->all();
+        $ids = collect($this->inbox($lead)->json('data'))->pluck('id')->all();
         $this->assertCount(2, $ids);
 
         $one = $this->withToken($lead)->postJson("/app/notifications/{$ids[0]}/read", [])->assertOk();
-        $this->assertTrue($one->json('data.notification.read'));
+        $this->assertTrue($one->json('data.read'));
         $this->withToken($lead)->postJson("/app/notifications/{$ids[0]}/read", [])->assertOk(); // again: fine
-        $this->inbox($lead)->assertJsonPath('data.unread', 1);
+        $this->inbox($lead)->assertJsonPath('unread', 1);
 
         // The other admin still has both unread.
         $dispatch = $this->token('dispatch', 'secret-pass-2');
-        $this->inbox($dispatch)->assertJsonPath('data.unread', 2);
+        $this->inbox($dispatch)->assertJsonPath('unread', 2);
 
         $this->withToken($dispatch)->postJson('/app/notifications/read-all', [])->assertOk()->assertJsonPath('data.marked', 2);
         $this->withToken($dispatch)->postJson('/app/notifications/read-all', [])->assertOk()->assertJsonPath('data.marked', 0);
-        $this->inbox($dispatch)->assertJsonPath('data.unread', 0);
-        $this->inbox($lead)->assertJsonPath('data.unread', 1);
+        $this->inbox($dispatch)->assertJsonPath('unread', 0);
+        $this->inbox($lead)->assertJsonPath('unread', 1);
 
         $this->withToken($lead)->postJson('/app/notifications/999999/read', [])->assertStatus(404)->assertJsonPath('data.reason', 'not_found');
     }
@@ -205,7 +205,7 @@ class NotificationAppApiTest extends TestCase
         $sync = new ErpSalesSync();
         $sync->run(); // first run = history backfill → silent
         $t = $this->token();
-        $this->inbox($t)->assertJsonPath('data.unread', 0);
+        $this->inbox($t)->assertJsonPath('unread', 0);
 
         $this->erpSales[602] = $this->sale(602, 'TEST-INV-602', '2026-11-11 09:00:00');
         $sync->run();
@@ -214,7 +214,7 @@ class NotificationAppApiTest extends TestCase
         $this->erpSales[602]['_cursor'] = '2026-11-11 09:30:00';
         $sync->run(); // an edit of 602 is not a new invoice
 
-        $rows = $this->inbox($t)->assertJsonPath('data.unread', 1)->json('data.notifications');
+        $rows = $this->inbox($t)->assertJsonPath('unread', 1)->json('data');
         $local = (int) DB::table('fmcg_erp_sales')->where('erp_sale_id', 602)->value('id');
         $this->assertSame('erp_sale_created', $rows[0]['type']);
         $this->assertSame('/erp-sales/' . $local, $rows[0]['route']);
@@ -237,8 +237,8 @@ class NotificationAppApiTest extends TestCase
         for ($i = 1; $i <= 105; $i++) {
             $svc->orderStatusChanged($this->orderId, 'ENG-TEST', 'pending', 'confirmed', 10000 + $i);
         }
-        $r = $this->inbox($this->token())->assertJsonPath('data.unread', 105)->assertJsonCount(100, 'data.notifications');
-        $ids = collect($r->json('data.notifications'))->pluck('id')->all();
+        $r = $this->inbox($this->token())->assertJsonPath('unread', 105)->assertJsonCount(100, 'data');
+        $ids = collect($r->json('data'))->pluck('id')->all();
         $this->assertSame($ids, collect($ids)->sortDesc()->values()->all());
     }
 }

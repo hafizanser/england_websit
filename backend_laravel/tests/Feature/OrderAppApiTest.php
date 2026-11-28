@@ -120,7 +120,7 @@ class OrderAppApiTest extends TestCase
         $this->assertArrayHasKey('username', $r->json('data.fields'));
 
         $t = $this->token();
-        $this->envelope($this->withHeader('Authorization', 'Bearer ' . $t)->getJson('/app/auth/me'), 200)->assertJsonPath('data.user.username', 'teamlead');
+        $this->envelope($this->withHeader('Authorization', 'Bearer ' . $t)->getJson('/app/auth/me'), 200)->assertJsonPath('data.username', 'teamlead');
         // Signing in to the website dashboard does not sign the app out; the website keeps its own envelope.
         $this->postJson('/auth/admin/login', ['username' => 'teamlead', 'password' => 'secret-pass'])->assertOk()->assertJsonPath('ok', true);
         $this->withHeader('Authorization', 'Bearer ' . $t)->getJson('/app/auth/me')->assertOk();

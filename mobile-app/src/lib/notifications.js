@@ -1,17 +1,12 @@
 /*
  * The England staff inbox (England backend: MobileApp\NotificationAppController).
  *
- *   GET  /app/notifications            → { notifications: [...], unread }
- *   POST /app/notifications/{id}/read  → { notification }   (404 not_found)
- *   POST /app/notifications/read-all   → { marked }
+ *   GET  /app/notifications            → data: [...], unread (sibling)
+ *   POST /app/notifications/{id}/read  → data: { id, type, … }   (404 not_found)
+ *   POST /app/notifications/read-all   → data: { marked }
  *
- * The same contract as the ERP's shopkeeper inbox used by the Masoom app, served by the
- * England backend for England admins. Rows are written only by real England events
- * (new order, order status change, new ERP invoice). Each row is
- * { id, type, title, body, route, read, createdAt }, newest first, at most 100.
- *
- * This is an inbox the app reads while it is open — not push: no notification reaches a
- * phone whose app is closed (no Firebase / FCM is set up for England).
+ * Api.notifications() already normalizes to { notifications, unread }.
+ * Rows: { id, type, title, body, route, read, createdAt }, newest first, at most 100.
  */
 import { Api } from './api.js';
 
@@ -48,7 +43,9 @@ export async function fetchNotifications(signal) {
 export async function markNotificationRead(id) {
   try {
     const data = await Api.markNotificationRead(id);
-    return data?.notification ? notificationFromServer(data.notification) : null;
+    // Flat notification object, or legacy { notification: {...} }.
+    const row = data?.notification || (data?.id != null ? data : null);
+    return row ? notificationFromServer(row) : null;
   } catch (err) {
     if (err?.status === 404) return null;
     throw err;

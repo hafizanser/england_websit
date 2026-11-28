@@ -200,6 +200,29 @@ export function normalizeOrdersEnvelope(env) {
   return { orders: [], meta: d.meta || env.meta || null, counts: d.counts || env.counts || null, sources: d.sources || env.sources || null };
 }
 
+/** Normalize GET /app/notifications: data is the array; unread is a sibling (legacy: inside data). */
+export function normalizeNotificationsEnvelope(env) {
+  if (!env || typeof env !== 'object') return { notifications: [], unread: 0 };
+  if (Array.isArray(env.data)) {
+    return { notifications: env.data, unread: Number(env.unread) || 0 };
+  }
+  const d = env.data || {};
+  return {
+    notifications: Array.isArray(d.notifications) ? d.notifications : [],
+    unread: Number(d.unread ?? env.unread) || 0,
+  };
+}
+
+/** Login / me: flat { id, username, role } (+ token on login). Legacy had nested `user`. */
+export function unwrapUser(data) {
+  if (!data || typeof data !== 'object') return null;
+  if (data.user && typeof data.user === 'object') {
+    return { token: data.token, ...data.user };
+  }
+  if (data.id != null || data.username) return data;
+  return null;
+}
+
 /**
  * Multipart upload with progress (fetch cannot report upload progress, XHR can).
  * Resolves with `data` only when the server confirmed the save (2xx + error:false).
@@ -247,9 +270,9 @@ const oid = (id) => encodeURIComponent(id);
 export const recordBase = (origin) => (origin === 'erp' ? '/app/erp-sales' : '/app/orders');
 
 export const Api = {
-  login: (username, password) => request('/app/auth/login', { method: 'POST', body: { username, password }, auth: false }),
+  login: async (username, password) => unwrapUser(await request('/app/auth/login', { method: 'POST', body: { username, password }, auth: false })),
   logout: () => request('/app/auth/logout', { method: 'POST' }).catch(() => null),
-  me: () => request('/app/auth/me'),
+  me: async () => unwrapUser(await request('/app/auth/me')),
   orders: async (params, signal) => normalizeOrdersEnvelope(await requestEnvelope('/app/orders', { query: params, signal })),
   // data is the order object itself (no nested { order: ... }).
   order: (id, signal, origin = 'website') => request(`${recordBase(origin)}/${oid(id)}`, { signal }),
@@ -269,8 +292,8 @@ export const Api = {
   },
   /** Copy new ERP sales now (pull-to-refresh); the list also refreshes them on its own. */
   syncErp: () => request('/app/erp-sales/sync', { method: 'POST' }),
-  /** Staff inbox (England events). The POSTs carry {} — the live host's ModSecurity answers 406 to a body-less POST. */
-  notifications: (signal) => request('/app/notifications', { signal }),
+  /** Staff inbox — data is the array; unread is a sibling. */
+  notifications: async (signal) => normalizeNotificationsEnvelope(await requestEnvelope('/app/notifications', { signal })),
   markNotificationRead: (id) => request(`/app/notifications/${encodeURIComponent(id)}/read`, { method: 'POST', body: {} }),
   markAllNotificationsRead: () => request('/app/notifications/read-all', { method: 'POST', body: {} }),
   /** FCM device for this signed-in admin (re-sent on every token refresh). */

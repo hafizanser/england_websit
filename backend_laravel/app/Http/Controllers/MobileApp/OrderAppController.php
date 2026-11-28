@@ -61,7 +61,8 @@ class OrderAppController extends Controller
         }
         $admin->tokens()->where('name', self::TOKEN_NAME)->delete();
         $token = $admin->createToken(self::TOKEN_NAME)->plainTextToken;
-        return AppApi::ok('Signed in.', ['token' => $token, 'user' => $this->userData($admin)]);
+        // data = { token, id, username, role } — no nested "user".
+        return AppApi::ok('Signed in.', ['token' => $token] + $this->userData($admin));
     }
 
     public function logout(Request $request)
@@ -81,7 +82,8 @@ class OrderAppController extends Controller
 
     public function me(Request $request)
     {
-        return AppApi::ok('Signed-in user.', ['user' => $this->userData($this->admin($request))]);
+        // data = { id, username, role } — no nested "user".
+        return AppApi::ok('Signed-in user.', $this->userData($this->admin($request)));
     }
 
     private function userData(Admin $a): array

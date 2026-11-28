@@ -1,4 +1,4 @@
-<?php
+﻿<?php
 
 namespace Tests\Feature;
 
@@ -109,7 +109,7 @@ class PushAppApiTest extends TestCase
     private function register(string $auth, string $fcm, string $device): void
     {
         $this->withToken($auth)->postJson('/app/devices', ['token' => $fcm, 'platform' => 'android', 'device_id' => $device, 'app_version' => '1.5.0'])
-            ->assertOk()->assertJsonPath('data.device.registered', true);
+            ->assertOk()->assertJsonPath('data.registered', true);
     }
 
     private function fcmCalls(): array
@@ -268,7 +268,7 @@ class PushAppApiTest extends TestCase
         $this->register($lead, 'fcm-lead-1', 'device-lead0001');
         $this->changeStatus($lead, 'shipped')->assertOk();
         $this->assertCount(0, Http::recorded());
-        $this->withToken($lead)->getJson('/app/notifications')->assertOk()->assertJsonPath('data.unread', 1);
+        $this->withToken($lead)->getJson('/app/notifications')->assertOk()->assertJsonPath('unread', 1);
 
         config(['fmcg.push.credentials' => '/nonexistent/firebase.json']);
         $this->changeStatus($lead, 'delivered')->assertOk();

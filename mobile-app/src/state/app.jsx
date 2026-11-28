@@ -30,7 +30,10 @@ export function AuthProvider({ children }) {
         try { user = u ? JSON.parse(u) : null; } catch { /* re-read below */ }
         setState({ ready: true, user: user || { username: '' }, expired: false });
         // Confirm the token is still valid in the background (a 401 signs out).
-        Api.me().then((r) => r?.user && setState({ ready: true, user: r.user, expired: false })).catch(() => {});
+        Api.me().then((r) => {
+          const user = r?.user || (r?.id != null || r?.username ? r : null);
+          if (user) setState({ ready: true, user, expired: false });
+        }).catch(() => {});
       } else {
         setState({ ready: true, user: null, expired: false });
       }
@@ -39,13 +42,15 @@ export function AuthProvider({ children }) {
 
   const login = useCallback(async (username, password, { beforeCommit } = {}) => {
     const r = await Api.login(username, password);
+    // Flat: { token, id, username, role } (legacy had nested user).
+    const user = r?.user || { id: r?.id, username: r?.username, role: r?.role };
     // The sign-in screen keeps its loader up for the reference's minimum time before the list replaces it.
     if (beforeCommit) await beforeCommit();
     setToken(r.token);
     await writeSecure('token', r.token);
-    await writeSecure('user', JSON.stringify(r.user));
-    setState({ ready: true, user: r.user, expired: false });
-    return r.user;
+    await writeSecure('user', JSON.stringify(user));
+    setState({ ready: true, user, expired: false });
+    return user;
   }, []);
 
   const logout = useCallback(async () => {

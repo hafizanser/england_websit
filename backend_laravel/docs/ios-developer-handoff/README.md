@@ -9,16 +9,18 @@ screen by screen, against the live England backend.
 
 ## Start here
 
-1. [APP-SCREEN-INVENTORY.md](APP-SCREEN-INVENTORY.md) — the 17 screens, sheets, dialogs and background flows, with their Screen IDs.
-2. [NAVIGATION-FLOW.md](NAVIGATION-FLOW.md) — how the screens connect, routes, tabs and Back behaviour.
-3. [SCREEN-TO-API-MAPPING.md](SCREEN-TO-API-MAPPING.md) — which endpoint each screen and each button calls.
-4. [IOS-INTEGRATION-GUIDE.md](IOS-INTEGRATION-GUIDE.md) and [EnglandOrdersModels.swift](EnglandOrdersModels.swift) — client architecture and ready Codable models.
-5. Import the Postman files from [api/](api/) and walk the screen folders ([POSTMAN-TESTING-GUIDE.md](POSTMAN-TESTING-GUIDE.md)).
+1. **[../ios-apis/](../ios-apis/)** — **screen-wise API docs** (EO-01 … EO-17) with current request/response shapes (`data` array for lists, `data` object for a single order).
+2. [APP-SCREEN-INVENTORY.md](APP-SCREEN-INVENTORY.md) — the 17 screens, sheets, dialogs and background flows, with their Screen IDs.
+3. [NAVIGATION-FLOW.md](NAVIGATION-FLOW.md) — how the screens connect, routes, tabs and Back behaviour.
+4. [SCREEN-TO-API-MAPPING.md](SCREEN-TO-API-MAPPING.md) — which endpoint each screen and each button calls.
+5. [IOS-INTEGRATION-GUIDE.md](IOS-INTEGRATION-GUIDE.md) and [EnglandOrdersModels.swift](EnglandOrdersModels.swift) — client architecture and ready Codable models.
+6. Import the Postman files from [api/](api/) and walk the screen folders ([POSTMAN-TESTING-GUIDE.md](POSTMAN-TESTING-GUIDE.md)).
 
 ## Documents
 
 | File | What it is |
 |---|---|
+| [../ios-apis/](../ios-apis/) | **Screen-wise API folder** — one doc per screen (method, path, auth, request, response). Prefer this for iOS API wiring. |
 | [APP-SCREEN-INVENTORY.md](APP-SCREEN-INVENTORY.md) | Every screen: route, purpose, UI components, data shown, actions, API calls, loading/empty/error/success states, navigation |
 | [NAVIGATION-FLOW.md](NAVIGATION-FLOW.md) | Navigation diagram, routes, tabs, Back rules |
 | [SCREEN-TO-API-MAPPING.md](SCREEN-TO-API-MAPPING.md) | The required mapping columns (Screen ID, Screen Name, Navigation Route, API Endpoint, Method, Authentication, UI Actions, Response Data), multi-API screens, shared APIs, completeness check |
@@ -43,6 +45,7 @@ screen by screen, against the live England backend.
 - **Builty** = transport receipt photo, front (required) and back (optional). Upload is multipart with `order_code`; images are read through 30-minute **signed URLs without** the Authorization header.
 - **One app session per account:** signing in on iOS revokes the same account's Android token.
 - **Envelope:** every `/app/*` response is `{error, message, code, data}`; errors carry a stable `data.reason` and `data.fields` for validation.
+- **List vs detail:** `GET /app/orders` → `data` is a **JSON array** (empty `[]`); `meta` / `counts` / `sources` sit beside `data`. Detail / delivery save → `data` is the **order object** (no nested `"order"` key). Full examples: [../ios-apis/](../ios-apis/).
 
 ## How this package was verified (27 Nov 2026)
 
