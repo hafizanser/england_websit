@@ -67,7 +67,7 @@ export default function ErpLink() {
   }, [q]);
 
   const code = data?.order_code || loc.state?.code || '';
-  const link = data?.erp_link;
+  const link = data?.erp_link?.invoice_no ? data.erp_link : null;
   const confirmed = pick && typed.trim() === String(pick.invoice_no);
 
   async function doLink() {
@@ -93,7 +93,7 @@ export default function ErpLink() {
       onOk: async () => {
         try {
           const r = await Api.unlinkErp(id, code);
-          setData((d) => ({ ...d, erp_link: null }));
+          setData((d) => ({ ...d, erp_link: r.erp_link || { invoice_no: '' } }));
           ui.toast(r.sent_to_erp?.length ? `لنک ہٹ گیا۔ ERP میں لگی تصاویر (${r.sent_to_erp.map((s) => SIDE_UR[s]).join('، ')}) وہیں ہیں — غلط ہوں تو ERP میں ہٹائیں۔` : 'لنک ہٹ گیا۔', 'ok');
           load(q.trim());
         } catch (e) {

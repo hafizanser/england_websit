@@ -81,7 +81,7 @@ class ErpSalesSync
             'last_success_at' => $this->iso($s['last_success_at'] ?? null),
             'last_attempt_at' => $this->iso($s['last_attempt_at'] ?? null),
             'ok' => $this->enabled() && empty($s['last_error']),
-            'error' => $this->enabled() && !empty($s['last_error']) ? 'erp_unreachable' : null,
+            'error' => $this->enabled() && !empty($s['last_error']) ? 'erp_unreachable' : '',
         ];
     }
 
@@ -681,12 +681,12 @@ class ErpSalesSync
         return [
             'id' => (int) ($l['id'] ?? 0),
             'name' => (string) ($l['name'] ?? ''),
-            'urdu_name' => isset($l['urdu_name']) && $l['urdu_name'] !== '' ? (string) $l['urdu_name'] : null,
+            'urdu_name' => isset($l['urdu_name']) && $l['urdu_name'] !== '' ? (string) $l['urdu_name'] : '',
             'sub' => (string) ($l['packing'] ?? ''),
             'unit' => $mainUnit,
             'qty' => $this->num($qty),
             'qty_text' => $parts ? implode(' + ', $parts) : '0 ' . $unit,
-            'bonus' => $bonus > 0 ? $this->num($bonus) . ' ' . $unit : null,
+            'bonus' => $bonus > 0 ? $this->num($bonus) . ' ' . $unit : '',
             'type' => (string) ($l['type'] ?? 'sale'),
         ];
     }
@@ -746,9 +746,9 @@ class ErpSalesSync
         }
     }
 
-    private function iso(?string $utc): ?string
+    private function iso(?string $utc): string
     {
-        return $utc ? CarbonImmutable::parse($utc, 'UTC')->toIso8601String() : null;
+        return $utc ? CarbonImmutable::parse($utc, 'UTC')->toIso8601String() : '';
     }
 
     private function str(mixed $v, int $max): ?string

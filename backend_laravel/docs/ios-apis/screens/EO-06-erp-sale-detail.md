@@ -24,7 +24,7 @@
     "source": "erp",
     "placed_at": "2026-11-03T11:00:00+00:00",
     "order_date": "2026-11-03",
-    "delivery_date": null,
+    "delivery_date": "",
     "effective_date": "2026-11-03",
     "today": "2026-11-04",
     "total": 12345.5,
@@ -32,7 +32,7 @@
     "customer": {
       "name": "TEST ERP Kiryana 502",
       "phone": "03211112233",
-      "address": null,
+      "address": "",
       "city": "Multan"
     },
     "items": [
@@ -51,12 +51,8 @@
     "items_count": 1,
     "pandi_name": "TEST Pandi",
     "adda_name": "TEST Adda",
-    "builty": {
-      "front": { "uploaded": false },
-      "back": { "uploaded": false },
-      "uploaded_count": 0,
-      "complete": false
-    },
+        "front_url": "",
+    "back_url": "",
     "payment": {
       "status": "partial",
       "amount": 12345.5,

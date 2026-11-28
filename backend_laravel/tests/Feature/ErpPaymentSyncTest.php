@@ -203,7 +203,7 @@ class ErpPaymentSyncTest extends TestCase
         $erp = $cards->firstWhere('origin', 'erp');
         $this->assertArrayNotHasKey('payment', $web, 'website orders are unchanged');
         $before = ['id', 'key', 'origin', 'code', 'status', 'source', 'placed_at', 'order_date', 'delivery_date', 'effective_date',
-            'customer', 'pandi_name', 'adda_name', 'items', 'items_count', 'builty'];
+            'customer', 'pandi_name', 'adda_name', 'items', 'items_count', 'front_url', 'back_url'];
         $this->assertSame(array_merge($before, ['payment']), array_keys($erp), 'only `payment` is added, at the end');
     }
 
@@ -261,9 +261,9 @@ class ErpPaymentSyncTest extends TestCase
         }
         foreach ($this->api('/app/orders?tab=today')->json('data') as $card) {
             $this->assertArrayHasKey('payment', $card);
-            $this->assertNull($card['payment'], $card['code'] . ' shows no colour');
+            $this->assertSame('', $card['payment']['status'] ?? null, $card['code'] . ' shows no colour');
         }
-        $this->assertNull($this->api('/app/erp-sales/' . $this->localId(601))->json('data.payment'));
+        $this->assertSame('', $this->api('/app/erp-sales/' . $this->localId(601))->json('data.payment.status'));
     }
 
     public function test_an_erp_that_is_not_updated_yet_keeps_sync_working_and_payment_unknown(): void
@@ -275,7 +275,7 @@ class ErpPaymentSyncTest extends TestCase
         $this->assertNull($this->row(601)->payment_status);
         $this->assertNull(DB::table('fmcg_sync_state')->where('name', ErpSalesSync::STATE)->value('last_error'), 'the sales sync itself is healthy');
         $this->assertNotNull(DB::table('fmcg_sync_state')->where('name', ErpSalesSync::PAYMENT_STATE)->value('last_error'));
-        $this->assertNull($this->api('/app/orders?tab=today')->json('data.0.payment'));
+        $this->assertSame('', $this->api('/app/orders?tab=today')->json('data.0.payment.status'));
     }
 
     public function test_a_sale_resent_without_the_payment_field_keeps_the_last_known_payment(): void
@@ -334,8 +334,8 @@ class ErpPaymentSyncTest extends TestCase
         CarbonImmutable::setTestNow(CarbonImmutable::now()->addHours(25));
         (new ErpSalesSync())->run();
         $this->assertSame('partial', $this->row(602)->payment_status, 'the last confirmed figure is kept in the copy');
-        $this->assertNull(collect($this->api('/app/orders?tab=all')->json('data'))->firstWhere('code', 'TEST-INV-602')['payment'], 'but not shown as current');
-        $this->assertNull($this->api('/app/erp-sales/' . $this->localId(602))->json('data.payment'));
+        $this->assertSame('', collect($this->api('/app/orders?tab=all')->json('data'))->firstWhere('code', 'TEST-INV-602')['payment']['status'], 'but not shown as current');
+        $this->assertSame('', $this->api('/app/erp-sales/' . $this->localId(602))->json('data.payment.status'));
         // Confirmed again → shown again.
         $this->erpHasPayments = true;
         $this->runLater();

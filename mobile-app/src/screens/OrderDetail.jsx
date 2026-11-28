@@ -2,11 +2,10 @@ import { useCallback, useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Api } from '../lib/api.js';
 import { DATE_TAB_LABEL, addDaysYmd, cx, dateParts, dateTab, dateTime, dayLabel, phoneDisplay, pkDay, relativeDay, timeOnly, unitUr } from '../lib/format.js';
-import { imageSrc } from '../lib/builty.js';
 import { useUI } from '../state/app.jsx';
 import { codeLabel, recordNoun, recordPath } from '../config.js';
 import { AppBar, ErrorState, Icon, Loader, Notice, Num, Sheet, SkeletonCard, StatusPill, UText } from '../components/ui.jsx';
-import { SIDE_LABEL, builtyState } from '../components/Builty.jsx';
+import { SIDE_LABEL, builtyState, hasSide, sideUrl } from '../components/Builty.jsx';
 import { ContactButtons, useCallPrompt } from '../components/Contact.jsx';
 import { PaymentBadge } from '../components/OrderCard.jsx';
 import { useBuiltyPicker } from '../components/BuiltyPick.jsx';
@@ -69,7 +68,11 @@ export default function OrderDetail({ origin = 'website' }) {
 
   const code = order?.code || loc.state?.code || '';
   // Builty photos: a bottom sheet on this screen (reference pickSheet), not another screen.
-  const picker = useBuiltyPicker({ order, origin, onBuilty: (builty) => setOrder((o) => ({ ...o, builty })) });
+  const picker = useBuiltyPicker({
+    order,
+    origin,
+    onBuilty: (urls) => setOrder((o) => ({ ...o, front_url: urls.front_url || '', back_url: urls.back_url || '' })),
+  });
   const goView = (side) => nav(`${recordPath(origin, id)}/builty`, { state: { code, side: typeof side === 'string' ? side : undefined } });
 
   // Mixed ERP invoice: lines of other companies are left out by the ERP feed (only counted).
@@ -134,7 +137,7 @@ export default function OrderDetail({ origin = 'website' }) {
               </div>
             </section>
 
-            <BuiltySection builty={order.builty} code={order.code} onPick={picker.open} onView={goView} />
+            <BuiltySection builty={order} code={order.code} onPick={picker.open} onView={goView} />
 
             <InvoiceSection order={order} />
 
@@ -143,7 +146,7 @@ export default function OrderDetail({ origin = 'website' }) {
               <section className="v1sec" data-testid="erp-link-section">
                 <div className="sh"><Icon name="receipt" size={20} strokeWidth={2} /> ERP انوائس</div>
                 <div className="sb">
-                  {order.erp_link
+                  {order.erp_link?.invoice_no
                     ? (
                       <>
                         <p className="info info--plain">انوائس <Num>{order.erp_link.invoice_no}</Num> سے جڑا ہے — بلٹی کی تصاویر ERP میں اسی انوائس پر لگتی ہیں۔</p>
@@ -152,7 +155,7 @@ export default function OrderDetail({ origin = 'website' }) {
                     )
                     : <p className="info info--plain muted">کسی ERP انوائس سے نہیں جڑا — بلٹی کی تصاویر صرف اس ایپ میں ہیں۔</p>}
                   <button type="button" className="b b-cream w100 b-mt" onClick={() => nav(`/orders/${id}/erp-link`, { state: { code: order.code } })}>
-                    <Icon name="receipt" size={17} /> {order.erp_link ? 'لنک دیکھیں / بدلیں' : 'ERP انوائس سے جوڑیں'}
+                    <Icon name="receipt" size={17} /> {order.erp_link?.invoice_no ? 'لنک دیکھیں / بدلیں' : 'ERP انوائس سے جوڑیں'}
                   </button>
                 </div>
               </section>
@@ -200,7 +203,7 @@ function StatusBand({ order, tab }) {
   const p = dateParts(order.order_date);
   // ERP: the time is when the sale was made in the ERP; shown only when that is the invoice day itself.
   const time = order.placed_at && (!erp || pkDay(order.placed_at) === order.order_date) ? timeOnly(order.placed_at) : null;
-  const b = builtyState(order.builty);
+  const b = builtyState(order);
   const band = pay ? PAY_BAND[pay.key] : null;
   return (
     <section className={cx('status-band', band ? `sb-${band.cls}` : 'sb-none')} data-testid={band ? 'paybanner' : 'detail-summary'} data-pay={pay?.key || undefined}
@@ -333,8 +336,8 @@ function HistoryCard({ order, tab }) {
  */
 function BuiltySection({ builty, code, onPick, onView }) {
   const st = builtyState(builty);
-  const front = Boolean(builty?.front?.uploaded);
-  const both = front && Boolean(builty?.back?.uploaded);
+  const front = hasSide(builty, 'front');
+  const both = front && hasSide(builty, 'back');
   return (
     <section className={cx('v1sec bcard', `bcard--${st.kind}`)} data-testid="builty-section">
       <div className="sh"><Icon name="note" size={22} /> بلٹی کی تصویریں
@@ -347,13 +350,13 @@ function BuiltySection({ builty, code, onPick, onView }) {
       <div className="sb">
         <div className="v1btiles">
           {['front', 'back'].map((side) => {
-            const b = builty?.[side];
+            const src = sideUrl(builty, side);
             return (
               <div key={side} className="bcol">
-                {b?.uploaded ? (
+                {src ? (
                   <div className="v1btile has" role="button" tabIndex={0} aria-label={`${SIDE_LABEL[side]} بڑی کر کے دیکھیں`} data-side={side}
                     onClick={() => onView(side)} onKeyDown={(e) => { if (e.target === e.currentTarget && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onView(side); } }}>
-                    <img src={imageSrc(b)} alt={`${code} — ${SIDE_LABEL[side]}`} loading="lazy" />
+                    <img src={src} alt={`${code} — ${SIDE_LABEL[side]}`} loading="lazy" />
                     <span className="tick"><Icon name="check" size={17} strokeWidth={3.2} /></span>
                     <span className="tview" aria-hidden="true"><Icon name="zoom" size={22} strokeWidth={2.2} /></span>
                     <span className="tlb">{SIDE_LABEL[side]}</span>

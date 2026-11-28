@@ -196,11 +196,11 @@ class OrderErpLinkTest extends TestCase
         $this->artisan('erp:push-builty --all')->assertExitCode(0);
 
         $this->assertSame([], $this->posts, 'nothing goes to any ERP invoice without an explicit link');
-        $this->assertNull($this->withHeaders($h)->getJson('/app/orders/24')->assertOk()->json('data.erp_link'));
+        $this->assertSame('', $this->withHeaders($h)->getJson('/app/orders/24')->assertOk()->json('data.erp_link.invoice_no'));
         // The order keeps both photos.
         $b = $this->withHeaders($h)->getJson('/app/orders/24/builty')->assertOk();
-        $this->assertTrue($b->json('data.builty.front.uploaded'));
-        $this->assertTrue($b->json('data.builty.back.uploaded'));
+        $this->assertNotSame('', $b->json('data.front_url'));
+        $this->assertNotSame('', $b->json('data.back_url'));
     }
 
     public function test_linking_eng_1024_to_invoice_29_sends_both_existing_photos_to_that_sale_only(): void
@@ -225,7 +225,7 @@ class OrderErpLinkTest extends TestCase
 
         $st = $this->withHeaders($h)->getJson('/app/orders/24')->assertOk()->json('data.erp_link');
         $this->assertSame(['front' => 'sent', 'back' => 'sent'], $st['sync']);
-        $this->assertNull($st['sync_error']);
+        $this->assertSame('', $st['sync_error']);
     }
 
     public function test_photos_uploaded_after_linking_are_sent_and_a_retry_never_duplicates(): void

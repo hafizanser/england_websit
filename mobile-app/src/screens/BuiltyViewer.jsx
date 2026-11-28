@@ -16,12 +16,12 @@ import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { Api } from '../lib/api.js';
 import { recordPath } from '../config.js';
 import { pushBack } from '../lib/backstack.js';
-import { PermissionDenied, builtyFileName, classifyFileError, downloadImage, imageSrc, shareImages } from '../lib/builty.js';
+import { PermissionDenied, builtyFileName, classifyFileError, downloadImage, shareImages } from '../lib/builty.js';
 import { cx, dayLabel, phoneDisplay, unitUr } from '../lib/format.js';
 import { quantitySummary, quantityText } from '../lib/orderSummary.js';
 import { useUI } from '../state/app.jsx';
 import { ErrorState, Icon, Notice, Num, Sheet, Spinner, UText } from '../components/ui.jsx';
-import { SIDE_LABEL, SIDE_SHORT } from '../components/Builty.jsx';
+import { SIDE_LABEL, SIDE_SHORT, hasSide, sideUrl } from '../components/Builty.jsx';
 import { useBuiltyPicker } from '../components/BuiltyPick.jsx';
 
 const SIDES = ['front', 'back'];
@@ -84,11 +84,10 @@ export default function BuiltyViewer({ origin = 'website' }) {
   }, [id, origin]);
 
   const code = data?.order_code || loc.state?.code || '';
-  const builty = data?.builty;
-  const saved = SIDES.filter((s) => builty?.[s]?.uploaded);
-  const fileOf = (b, s) => ({ url: imageSrc(b[s]), name: builtyFileName(code, s, b[s].mime) });
-  const info = builty?.[side];
-  const has = Boolean(info?.uploaded);
+  const saved = SIDES.filter((s) => hasSide(data, s));
+  const fileOf = (src, s) => ({ url: sideUrl(src, s), name: builtyFileName(code, s, 'image/jpeg') });
+  const src = sideUrl(data, side);
+  const has = Boolean(src);
 
   async function share() {
     if (!saved.length || sharing) return;
@@ -97,13 +96,13 @@ export default function BuiltyViewer({ origin = 'website' }) {
     const text = shareText(order, code, origin);
     try {
       try {
-        await shareImages(saved.map((s) => fileOf(builty, s)), title, text);
+        await shareImages(saved.map((s) => fileOf(data, s)), title, text);
       } catch (e) {
         if (classifyFileError(e).kind !== 'expired') throw e;
         const fresh = await load(true);
-        const still = fresh && saved.filter((s) => fresh.builty?.[s]?.uploaded);
+        const still = fresh && saved.filter((s) => hasSide(fresh, s));
         if (!still?.length) throw e;
-        await shareImages(still.map((s) => fileOf(fresh.builty, s)), title, text);
+        await shareImages(still.map((s) => fileOf(fresh, s)), title, text);
       }
       setShareOpen(false);
     } catch (e) {
@@ -121,7 +120,7 @@ export default function BuiltyViewer({ origin = 'website' }) {
     if (!has || busyDl) return;
     setBusyDl(true);
     try {
-      const r = await downloadImage(fileOf(builty, side));
+      const r = await downloadImage(fileOf(data, side));
       ui.toast(`تصویر محفوظ ہو گئی: ${r.where}`, 'ok');
     } catch (e) {
       if (e instanceof PermissionDenied) ui.toast('فائل محفوظ کرنے کی اجازت نہیں ملی۔ فون کی سیٹنگز میں اسٹوریج کی اجازت دیں۔', 'error');
@@ -138,9 +137,19 @@ export default function BuiltyViewer({ origin = 'website' }) {
 
   // تبدیل / لگائیں: the same photo sheet as the details screen (reference data-a="pick"), on this screen.
   const picker = useBuiltyPicker({
-    order: data ? { ...(order || {}), id: order?.id ?? data.order_id ?? Number(id), code: order?.code || code, builty } : null,
+    order: data ? {
+      ...(order || {}),
+      id: order?.id ?? data.order_id ?? Number(id),
+      code: order?.code || code,
+      front_url: data.front_url || order?.front_url || '',
+      back_url: data.back_url || order?.back_url || '',
+    } : null,
     origin,
-    onBuilty: (b, s) => { setData((d) => ({ ...d, builty: b })); setOrder((o) => (o ? { ...o, builty: b } : o)); setSide(s); },
+    onBuilty: (urls, s) => {
+      setData((d) => ({ ...d, front_url: urls.front_url || '', back_url: urls.back_url || '' }));
+      setOrder((o) => (o ? { ...o, front_url: urls.front_url || '', back_url: urls.back_url || '' } : o));
+      setSide(s);
+    },
   });
   const upload = (s = side) => picker.open(s);
   const back = () => (window.history.length > 1 ? nav(-1) : nav(recordPath(origin, id), { replace: true }));
@@ -167,7 +176,7 @@ export default function BuiltyViewer({ origin = 'website' }) {
             ))}
           </div>
           {has
-            ? <Photo key={side} side={side} src={imageSrc(info)} code={code} onExpired={() => load(true)} />
+            ? <Photo key={side} side={side} src={src} code={code} onExpired={() => load(true)} />
             : (
               <div className="vimg vimg--empty">
                 <Icon name="gallery" size={60} strokeWidth={1.6} />
@@ -192,8 +201,8 @@ export default function BuiltyViewer({ origin = 'website' }) {
       {data && (
         <Sheet open={shareOpen} onClose={() => !sharing && setShareOpen(false)} title="واٹس ایپ پر بھیجیں">
           <div className="shprev">
-            {SIDES.map((s) => (builty?.[s]?.uploaded
-              ? <div key={s} className="shimg"><img src={imageSrc(builty[s])} alt="" /><span className="tick"><Icon name="check" size={15} strokeWidth={3.2} /></span><span className="shimg__cap">{SIDE_SHORT[s]}</span></div>
+            {SIDES.map((s) => (hasSide(data, s)
+              ? <div key={s} className="shimg"><img src={sideUrl(data, s)} alt="" /><span className="tick"><Icon name="check" size={15} strokeWidth={3.2} /></span><span className="shimg__cap">{SIDE_SHORT[s]}</span></div>
               : <div key={s} className="shimg none"><Icon name="gallery" /><span className="shimg__cap">{SIDE_SHORT[s]} — نہیں لگی</span></div>))}
           </div>
           <div className="shtxt">

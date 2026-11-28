@@ -23,20 +23,8 @@
     "origin": "website",
     "order_id": 1,
     "order_code": "ENG-1001",
-    "builty": {
-      "front": {
-        "uploaded": true,
-        "url": "/app/orders/1/builty/front/image?expires=…&signature=…",
-        "url_expires_at": "2026-11-04T05:30:00+00:00",
-        "mime": "image/jpeg",
-        "uploaded_at": "2026-11-04T04:00:00+00:00"
-      },
-      "back": {
-        "uploaded": false
-      },
-      "uploaded_count": 1,
-      "complete": true
-    }
+        "front_url": "https://englandwaly.com/api/app/orders/1/builty/front/image?expires=1793770200&v=0479c08203af&signature=abc",
+    "back_url": ""
   }
 }
 ```

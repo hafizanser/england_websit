@@ -15,7 +15,7 @@ Extra query params applied together with `tab` / `q` / `page`:
 |---|---|
 | `from` | `YYYY-MM-DD` |
 | `to` | `YYYY-MM-DD` |
-| `builty` | `uploaded` \| `partial` \| `pending` |
+| `front_url` / `back_url` | `uploaded` \| `partial` \| `pending` |
 | `origin` | `website` \| `erp` |
 | `status` | `pending` \| `confirmed` \| `packed` \| `shipped` \| `delivered` \| `cancelled` |
 

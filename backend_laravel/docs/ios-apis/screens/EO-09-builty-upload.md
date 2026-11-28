@@ -38,22 +38,8 @@
     "order_id": 1,
     "order_code": "ENG-1001",
     "side": "front",
-    "builty": {
-      "front": {
-        "uploaded": true,
-        "url": "/app/orders/1/builty/front/image?expires=…&signature=…",
-        "url_expires_at": "…",
-        "mime": "image/jpeg",
-        "size": 36398,
-        "width": 1200,
-        "height": 1600,
-        "sha256": "…",
-        "uploaded_at": "…"
-      },
-      "back": { "uploaded": false },
-      "uploaded_count": 1,
-      "complete": true
-    }
+        "front_url": "https://englandwaly.com/api/app/orders/1/builty/front/image?expires=1793770200&v=0479c08203af&signature=abc",
+    "back_url": ""
   }
 }
 ```

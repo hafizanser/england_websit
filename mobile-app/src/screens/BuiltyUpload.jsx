@@ -20,10 +20,9 @@ import { bytes, cx } from '../lib/format.js';
 import { ImageError, prepareSlip } from '../lib/image.js';
 import { PickCancelled, pickPhoto } from '../lib/native.js';
 import { forgetCapture, photoFile } from '../lib/capture.js';
-import { imageSrc } from '../lib/builty.js';
 import { useUI } from '../state/app.jsx';
 import { AppBar, Button, ErrorState, FixedBar, Icon, Notice, Num, SkeletonCard, Spinner, UText } from '../components/ui.jsx';
-import { SIDE_LABEL, builtyState } from '../components/Builty.jsx';
+import { SIDE_LABEL, builtyState, hasSide, sideUrl } from '../components/Builty.jsx';
 
 const SIDES = ['front', 'back'];
 const empty = () => ({ blob: null, preview: null, busy: false, progress: 0, error: null, done: false, fromCapture: false });
@@ -62,7 +61,7 @@ export default function BuiltyUpload({ origin = 'website' }) {
   useEffect(() => {
     if (!order || scrolled.current) return;
     scrolled.current = true;
-    const st = builtyState(order.builty);
+    const st = builtyState(order);
     // Opened from a tile or "تبدیل" for one side (details / viewer), or to finish a half-done Builty.
     const want = SIDES.includes(loc.state?.side) ? loc.state.side : st.kind === 'partial' ? st.missing[0] : null;
     if (want) requestAnimationFrame(() => document.getElementById(`slot-${want}`)?.scrollIntoView?.({ block: 'center' }));
@@ -74,7 +73,7 @@ export default function BuiltyUpload({ origin = 'website' }) {
   const patch = (side, v) => setSlots((all) => ({ ...all, [side]: { ...all[side], ...v } }));
   const pending = SIDES.filter((s) => slots[s].blob && !slots[s].done);
   // Front is required: saving needs a Front photo, already saved or picked now.
-  const hasFront = Boolean(order?.builty?.front?.uploaded || slots.front.blob);
+  const hasFront = Boolean(hasSide(order, 'front') || slots.front.blob);
   const code = order?.code || loc.state?.code || '';
 
   // Back gesture with unsaved photos asks first.
@@ -155,16 +154,19 @@ export default function BuiltyUpload({ origin = 'website' }) {
     if (!order || !pending.length) return;
     if (!hasFront) { patch('back', { error: new ImageError(FRONT_REQUIRED) }); return; }
     setSaving(true);
-    let latest = order.builty;
+    let latest = { front_url: order.front_url || '', back_url: order.back_url || '' };
     let failed = false;
     for (const side of pending) {
       // Front goes first; when it fails, Back is not sent on its own.
-      if (side === 'back' && failed && !latest?.front?.uploaded) break;
+      if (side === 'back' && failed && !latest.front_url) break;
       patch(side, { busy: true, progress: 0, error: null });
       try {
         const r = await Api.uploadBuilty(order.id, order.code, side, slotsRef.current[side].blob, `${order.code}-${side}.jpg`, (p) => patch(side, { progress: p }), origin);
-        if (r.order_id !== order.id || !r.builty?.[side]?.uploaded) throw new Error('سرور نے تصویر محفوظ ہونے کی تصدیق نہیں کی۔ دوبارہ کوشش کریں۔');
-        latest = r.builty;
+        const frontUrl = r.front_url || '';
+        const backUrl = r.back_url || '';
+        const sideOk = side === 'front' ? Boolean(frontUrl) : Boolean(backUrl);
+        if (r.order_id !== order.id || !sideOk) throw new Error('سرور نے تصویر محفوظ ہونے کی تصدیق نہیں کی۔ دوبارہ کوشش کریں۔');
+        latest = { front_url: frontUrl || latest.front_url, back_url: backUrl || latest.back_url };
         if (slotsRef.current[side].fromCapture) forgetCapture(); // saved on the server: the remembered photo is done
         patch(side, { busy: false, done: true, progress: 1 });
       } catch (e) {
@@ -172,12 +174,12 @@ export default function BuiltyUpload({ origin = 'website' }) {
         patch(side, { busy: false, error: e });
       }
     }
-    setOrder((o) => ({ ...o, builty: latest }));
+    setOrder((o) => ({ ...o, ...latest }));
     setSaving(false);
     if (failed) return;
     const st = builtyState(latest);
     if (st.kind === 'complete') {
-      ui.toast(latest?.back?.uploaded ? 'بلٹی کی دونوں تصاویر محفوظ ہو گئیں ✓' : 'سامنے کی تصویر محفوظ ہو گئی — بلٹی مکمل ✓', 'ok');
+      ui.toast(latest.back_url ? 'بلٹی کی دونوں تصاویر محفوظ ہو گئیں ✓' : 'سامنے کی تصویر محفوظ ہو گئی — بلٹی مکمل ✓', 'ok');
       nav(`${recordPath(origin, order.id)}/builty`, { replace: true, state: { code: order.code } });
     } else {
       ui.toast(`تصویر محفوظ ہو گئی — ${SIDE_LABEL.front} ابھی باقی ہے`, 'ok');
@@ -202,7 +204,7 @@ export default function BuiltyUpload({ origin = 'website' }) {
             </div>
 
             {SIDES.map((side) => (
-              <Slot key={side} side={side} slot={slots[side]} existing={order.builty?.[side]} disabled={saving}
+              <Slot key={side} side={side} slot={slots[side]} existingUrl={sideUrl(order, side)} disabled={saving}
                 onPick={(src) => pick(side, src)} onRemove={() => removePick(side)} />
             ))}
 
@@ -226,17 +228,18 @@ export default function BuiltyUpload({ origin = 'website' }) {
   );
 }
 
-function Slot({ side, slot, existing, disabled, onPick, onRemove }) {
+function Slot({ side, slot, existingUrl, disabled, onPick, onRemove }) {
   const hasNew = Boolean(slot.preview);
-  const has = hasNew || existing?.uploaded;
-  const src = hasNew ? slot.preview : imageSrc(existing);
+  const hasSaved = Boolean(existingUrl);
+  const has = hasNew || hasSaved;
+  const src = hasNew ? slot.preview : existingUrl;
   return (
-    <section id={`slot-${side}`} className={cx('v1sec uslot', slot.done ? 'uslot--done' : hasNew ? 'uslot--new' : existing?.uploaded ? 'uslot--saved' : 'uslot--empty')}>
+    <section id={`slot-${side}`} className={cx('v1sec uslot', slot.done ? 'uslot--done' : hasNew ? 'uslot--new' : hasSaved ? 'uslot--saved' : 'uslot--empty')}>
       <div className="uslot__head">
         <h3><span className="si2 uslot__num"><Icon name={side === 'front' ? 'receipt' : 'note'} size={20} strokeWidth={2.1} /></span> <span>{SIDE_LABEL[side]}<small>{side === 'front' ? 'بلٹی کا سامنے والا رخ · ضروری' : 'بلٹی کا پچھلا رخ · اختیاری'}</small></span></h3>
         {slot.done ? <span className="tag tag--ok"><Icon name="check" size={13} strokeWidth={3} /> محفوظ ہو گئی</span>
           : hasNew ? <span className="tag tag--warn"><Icon name="upload" size={13} strokeWidth={2.4} /> محفوظ کرنا باقی</span>
-            : existing?.uploaded ? <span className="tag tag--ok"><Icon name="check" size={13} strokeWidth={3} /> اپلوڈ ہو چکی</span>
+            : hasSaved ? <span className="tag tag--ok"><Icon name="check" size={13} strokeWidth={3} /> اپلوڈ ہو چکی</span>
               : side === 'back' ? <span className="tag">اختیاری</span>
                 : <span className="tag tag--pending"><Icon name="clock" size={13} strokeWidth={2.4} /> باقی ہے</span>}
       </div>

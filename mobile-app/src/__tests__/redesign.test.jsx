@@ -133,6 +133,7 @@ describe('Payment status', () => {
     expect(paymentOf({ payment: null })).toBeNull();
     expect(paymentOf({ payment: { status: 'something-else' } })).toBeNull();
     expect(paymentOf({ payment: {} })).toBeNull();
+    expect(paymentOf({ payment: { status: '', amount: 0, paid: 0, remaining: 0 } })).toBeNull();
   });
 
   it('each card shows its own payment label and matching card style; a card without payment data shows none', async () => {

@@ -143,10 +143,9 @@ class OrderAppApiTest extends TestCase
         $this->assertSame(2, $card['items_count']);
         $this->assertSame([['England Classic Razer', 'Carton', 2], ['England 5G Razor', 'Carton', 5]],
             array_map(fn ($i) => [$i['name'], $i['unit'], $i['qty']], $card['items']));
-        $this->assertNull($card['adda_name']);
-        $this->assertSame(['uploaded' => false, 'uploaded_at' => null], $card['builty']['front']);
-        $this->assertSame(0, $card['builty']['uploaded_count']);
-        $this->assertFalse($card['builty']['complete']);
+        $this->assertSame('', $card['adda_name']);
+        $this->assertSame('', $card['front_url']);
+        $this->assertSame('', $card['back_url']);
         // No price, total or discount anywhere in the list.
         $json = json_encode($r->json('data'));
         foreach (['total', 'price', 'discount', 'subtotal', 'line_total'] as $k) {
@@ -185,8 +184,8 @@ class OrderAppApiTest extends TestCase
         $this->assertSame(['England Classic Razer', 'England 5G Razor'], array_column($o['items'], 'name'));
         $this->assertSame([2, 5], array_column($o['items'], 'qty'));
         $this->assertSame('2026-11-04', $o['order_date']);
-        $this->assertFalse($o['builty']['front']['uploaded']);
-        $this->assertFalse($o['builty']['back']['uploaded']);
+        $this->assertSame('', $o['front_url']);
+        $this->assertSame('', $o['back_url']);
         $this->assertArrayNotHasKey('totals', $o);
         $this->assertStringNotContainsString('price', json_encode($o));
         $this->assertSame('order_not_found', $this->envelope($this->api('GET', '/app/orders/999999'), 404, true)->json('data.reason'));
@@ -214,10 +213,8 @@ class OrderAppApiTest extends TestCase
         // Front only → complete (Back optional, 18 Nov 2026).
         $r = $this->envelope($post('front', ['order_code' => $code, 'image' => $this->photo()]), 201);
         $this->assertSame('front', $r->json('data.side'));
-        $this->assertTrue($r->json('data.builty.front.uploaded'));
-        $this->assertFalse($r->json('data.builty.back.uploaded'));
-        $this->assertSame(1, $r->json('data.builty.uploaded_count'));
-        $this->assertTrue($r->json('data.builty.complete'));
+        $this->assertNotSame('', $r->json('data.front_url'));
+        $this->assertSame('', $r->json('data.back_url'));
         $this->assertSame([$id], array_column($this->withHeaders($h)->getJson('/app/orders?tab=all&builty=uploaded')->json('data'), 'id'));
         $this->assertSame([], array_column($this->withHeaders($h)->getJson('/app/orders?tab=all&builty=partial')->json('data'), 'id'));
         $this->assertStringNotContainsString('pandi-slips', json_encode($r->json()), 'no private storage path in responses');
@@ -225,8 +222,8 @@ class OrderAppApiTest extends TestCase
 
         // Back added → still complete, both sides.
         $r = $this->envelope($post('back', ['order_code' => $code, 'image' => $this->fixture('900x1200.png')]), 201);
-        $this->assertTrue($r->json('data.builty.complete'));
-        $this->assertSame('image/png', $r->json('data.builty.back.mime'));
+        $this->assertNotSame('', $r->json('data.front_url'));
+        $this->assertNotSame('', $r->json('data.back_url'));
         $d = DB::table('fmcg_order_deliveries')->where('order_id', $id)->first();
         $this->assertStringStartsWith($id . '/' . $code . '-builty-front-', $d->slip_path);
         $this->assertStringStartsWith($id . '/' . $code . '-builty-back-', $d->builty_back_path);
@@ -238,18 +235,19 @@ class OrderAppApiTest extends TestCase
 
         // Cards: complete for this order only.
         $cards = collect($this->withHeaders($h)->getJson('/app/orders?tab=today')->json('data'))->keyBy('id');
-        $this->assertTrue($cards[$id]['builty']['complete']);
-        $this->assertSame(0, $cards[$this->ids['todayLate']]['builty']['uploaded_count']);
+        $this->assertNotSame('', $cards[$id]['front_url']);
+        $this->assertSame('', $cards[$this->ids['todayLate']]['front_url']);
 
         // Viewer: signed URLs stream the right bytes with no bearer token.
         $v = $this->envelope($this->withHeaders($h)->getJson("/app/orders/{$id}/builty"), 200);
         $this->assertSame($code, $v->json('data.order_code'));
-        $front = $v->json('data.builty.front.url');
-        $back = $v->json('data.builty.back.url');
+        $front = $v->json('data.front_url');
+        $back = $v->json('data.back_url');
         $this->assertStringContainsString("/app/orders/{$id}/builty/front/image", $front);
-        $this->assertStringStartsWith("/app/orders/{$id}/builty/front/image?", $v->json('data.builty.front.path'));
+        $frontPath = parse_url($front, PHP_URL_PATH) . '?' . parse_url($front, PHP_URL_QUERY);
+        $this->assertStringStartsWith("/app/orders/{$id}/builty/front/image?", $frontPath);
         $this->flushHeaders();
-        $this->get($v->json('data.builty.front.path'), ['X-Forwarded-Proto' => 'https'])->assertOk(); // scheme-independent
+        $this->get($frontPath, ['X-Forwarded-Proto' => 'https'])->assertOk(); // scheme-independent
         $this->flushHeaders();
         $this->get($front)->assertOk()->assertHeader('Content-Type', 'image/jpeg');
         $this->get($back)->assertOk()->assertHeader('Content-Type', 'image/png');
@@ -258,8 +256,9 @@ class OrderAppApiTest extends TestCase
         $this->getJson(str_replace('/front/', '/back/', $front))->assertStatus(403);
         $this->getJson("/app/orders/{$id}/builty/front/image")->assertStatus(403);
         // Other order's viewer has nothing.
-        $o = $this->withHeaders($h)->getJson('/app/orders/' . $this->ids['todayLate'] . '/builty')->json('data.builty');
-        $this->assertSame(['front' => ['uploaded' => false], 'back' => ['uploaded' => false], 'uploaded_count' => 0, 'complete' => false], $o);
+        $o = $this->withHeaders($h)->getJson('/app/orders/' . $this->ids['todayLate'] . '/builty')->json('data');
+        $this->assertSame('', $o['front_url']);
+        $this->assertSame('', $o['back_url']);
 
         // A new back photo becomes current; the earlier one is kept as Builty history
         // (approved 13 Nov 2026: never delete a Builty photo). The old URL no longer opens it.
@@ -292,8 +291,8 @@ class OrderAppApiTest extends TestCase
     {
         $id = $this->ids['old'];
         $h = ['Authorization' => 'Bearer ' . $this->token(), 'Accept' => 'application/json'];
-        $this->envelope($this->withHeaders($h)->post("/app/orders/{$id}/slip", ['order_code' => $this->code('old'), 'slip' => $this->photo()]), 201)
-            ->assertJsonPath('data.builty.front.uploaded', true);
+        $slip = $this->envelope($this->withHeaders($h)->post("/app/orders/{$id}/slip", ['order_code' => $this->code('old'), 'slip' => $this->photo()]), 201);
+        $this->assertNotSame('', $slip->json('data.front_url'));
         $this->withHeaders($h)->get("/app/orders/{$id}/slip")->assertOk()->assertHeader('Content-Type', 'image/jpeg');
         $this->flushHeaders();
         $this->app['auth']->forgetGuards();
@@ -310,7 +309,7 @@ class OrderAppApiTest extends TestCase
         $this->api('PATCH', "/app/orders/{$id}/delivery", ['pandi_name' => '  Akram   Pandi ', 'adda_name' => 'لاری اڈہ'])->assertOk()
             ->assertJsonPath('data.pandi_name', 'Akram Pandi')->assertJsonPath('data.adda_name', 'لاری اڈہ');
         $this->api('PATCH', "/app/orders/{$id}/delivery", ['pandi_name' => '', 'delivery_date' => ''])->assertOk()
-            ->assertJsonPath('data.pandi_name', null)->assertJsonPath('data.adda_name', 'لاری اڈہ');
+            ->assertJsonPath('data.pandi_name', '')->assertJsonPath('data.adda_name', 'لاری اڈہ');
         $this->assertSame('cancelled', DB::table('fmcg_orders')->where('id', $id)->value('status'));
     }
 
@@ -378,7 +377,7 @@ class OrderAppApiTest extends TestCase
             'today' => ['from' => '2026-11-04', 'to' => '2026-11-04'],
             'yesterday' => ['from' => '2026-11-03', 'to' => '2026-11-03'],
             'previous' => ['from' => '2026-10-26', 'to' => '2026-11-01'],
-            'all' => null,
+            'all' => ['from' => '', 'to' => ''],
             'tomorrow' => ['from' => '2026-11-05', 'to' => '2026-11-05'],
         ], $list($before, 'today')['meta']['ranges']);
 
@@ -476,7 +475,7 @@ class OrderAppApiTest extends TestCase
         $this->assertSame(['from' => '2026-11-19', 'to' => '2026-11-19'], $rt['meta']['ranges']['today']);
         $this->assertSame(['from' => '2026-11-18', 'to' => '2026-11-18'], $rt['meta']['ranges']['yesterday']);
         $this->assertSame(['from' => '2026-11-09', 'to' => '2026-11-15'], $rt['meta']['ranges']['previous']);
-        $this->assertNull($rt['meta']['ranges']['all']);
+        $this->assertSame(['from' => '', 'to' => ''], $rt['meta']['ranges']['all']);
         $this->assertSame(['today', 'yesterday', 'previous', 'all', 'tomorrow'], array_keys($rt['counts']));
 
         // Each date filter holds exactly its own dates.

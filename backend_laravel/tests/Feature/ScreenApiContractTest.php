@@ -202,7 +202,7 @@ class ScreenApiContractTest extends TestCase
         // EO-03 Orders home: data is the orders array; meta/counts/sources sit beside it.
         $todayBody = $this->api('EO-03_orders_today', 'GET', '/app/orders?tab=today&page=1&per_page=20', [], $h)
             ->assertJsonStructure([
-                'data' => [['key', 'id', 'origin', 'code', 'status', 'order_date', 'customer' => ['name', 'phone', 'city'], 'builty']],
+                'data' => [['key', 'id', 'origin', 'code', 'status', 'order_date', 'customer' => ['name', 'phone', 'city'], 'front_url', 'back_url']],
                 'counts' => ['today', 'yesterday', 'previous', 'all'],
                 'meta' => ['tab', 'today', 'page', 'per_page', 'total', 'last_page', 'ranges'],
                 'sources' => ['website', 'erp'],
@@ -212,7 +212,7 @@ class ScreenApiContractTest extends TestCase
         $this->assertSame(['from' => '2026-11-04', 'to' => '2026-11-04'], $todayBody['meta']['ranges']['today']);
         $this->assertSame(['from' => '2026-11-03', 'to' => '2026-11-03'], $todayBody['meta']['ranges']['yesterday']);
         $this->assertSame(['from' => '2026-10-26', 'to' => '2026-11-01'], $todayBody['meta']['ranges']['previous']);
-        $this->assertNull($todayBody['meta']['ranges']['all']);
+        $this->assertSame(['from' => '', 'to' => ''], $todayBody['meta']['ranges']['all']);
         $this->assertEqualsCanonicalizing(['web-' . $this->web['today'], 'erp-' . $this->erp(501)], array_column($today, 'key'));
         $this->assertSame(['today' => 2, 'yesterday' => 2, 'previous' => 2, 'all' => 7], array_intersect_key($todayBody['counts'], array_flip(['today', 'yesterday', 'previous', 'all'])));
 
@@ -239,7 +239,7 @@ class ScreenApiContractTest extends TestCase
         $wid = $this->web['today'];
         $wcode = 'ENG-' . (1000 + $wid);
         $this->api('EO-05_order_detail', 'GET', "/app/orders/{$wid}", [], $h)
-            ->assertJsonStructure(['data' => ['id', 'origin', 'code', 'status', 'source', 'order_date', 'customer', 'items', 'builty', 'history', 'erp_link']]);
+            ->assertJsonStructure(['data' => ['id', 'origin', 'code', 'status', 'source', 'order_date', 'customer', 'items', 'front_url', 'back_url', 'history', 'erp_link']]);
         $this->api('EO-05_order_not_found', 'GET', '/app/orders/999999', [], $h, 404)->assertJsonPath('data.reason', 'order_not_found');
         $eid = $this->erp(502);
         $erp = $this->api('EO-06_erp_sale_detail', 'GET', "/app/erp-sales/{$eid}", [], $h)->json('data');
@@ -262,23 +262,25 @@ class ScreenApiContractTest extends TestCase
 
         // EO-09 Builty upload (front first, then back), EO-08 Builty viewer + signed image URL.
         $this->api('EO-09_builty_upload_missing', 'POST', "/app/orders/{$wid}/builty/front", ['order_code' => $wcode], $h, 422, true);
-        $this->api('EO-09_builty_upload_front', 'POST', "/app/orders/{$wid}/builty/front", ['order_code' => $wcode, 'image' => $this->photo()], $h, 201, true)
-            ->assertJsonPath('data.side', 'front')->assertJsonPath('data.builty.front.uploaded', true);
-        $this->api('EO-09_builty_upload_back', 'POST', "/app/orders/{$wid}/builty/back", ['order_code' => $wcode, 'image' => $this->photo('builty-back.jpg')], $h, 201, true)
-            ->assertJsonPath('data.builty.back.uploaded', true);
+        $upFront = $this->api('EO-09_builty_upload_front', 'POST', "/app/orders/{$wid}/builty/front", ['order_code' => $wcode, 'image' => $this->photo()], $h, 201, true)
+            ->assertJsonPath('data.side', 'front');
+        $this->assertNotSame('', $upFront->json('data.front_url'));
+        $upBack = $this->api('EO-09_builty_upload_back', 'POST', "/app/orders/{$wid}/builty/back", ['order_code' => $wcode, 'image' => $this->photo('builty-back.jpg')], $h, 201, true);
+        $this->assertNotSame('', $upBack->json('data.back_url'));
         $b = $this->api('EO-08_builty', 'GET', "/app/orders/{$wid}/builty", [], $h)
-            ->assertJsonStructure(['data' => ['origin', 'order_id', 'order_code', 'builty' => ['front' => ['uploaded', 'url'], 'back' => ['uploaded', 'url']]]])->json('data.builty');
-        $img = $this->get(parse_url($b['front']['url'], PHP_URL_PATH) . '?' . parse_url($b['front']['url'], PHP_URL_QUERY));
+            ->assertJsonStructure(['data' => ['origin', 'order_id', 'order_code', 'front_url', 'back_url']])->json('data');
+        $img = $this->get(parse_url($b['front_url'], PHP_URL_PATH) . '?' . parse_url($b['front_url'], PHP_URL_QUERY));
         $img->assertOk();
         $this->assertStringStartsWith('image/', (string) $img->headers->get('Content-Type'));
-        $this->get(parse_url($b['front']['url'], PHP_URL_PATH))->assertStatus(403); // unsigned
+        $this->get(parse_url($b['front_url'], PHP_URL_PATH))->assertStatus(403); // unsigned
         $this->api('EO-09_erp_builty_upload_front', 'POST', "/app/erp-sales/{$eid}/builty/front", ['order_code' => 'TEST-INV-502', 'image' => $this->photo()], $h, 201, true);
-        $this->api('EO-08_erp_builty', 'GET', "/app/erp-sales/{$eid}/builty", [], $h)->assertJsonPath('data.builty.front.uploaded', true);
+        $erpB = $this->api('EO-08_erp_builty', 'GET', "/app/erp-sales/{$eid}/builty", [], $h);
+        $this->assertNotSame('', $erpB->json('data.front_url'));
 
         // EO-10 Link a website order to its ERP invoice: candidates, wrong invoice number, link, status, unlink.
         $link = $this->api('EO-10_erp_link', 'GET', "/app/orders/{$wid}/erp-link?q=TEST-INV-501", [], $h)
             ->assertJsonStructure(['data' => ['order_id', 'order_code', 'erp_link', 'candidates']])->json('data');
-        $this->assertNull($link['erp_link']);
+        $this->assertSame('', $link['erp_link']['invoice_no'] ?? null);
         $cand = collect($link['candidates'])->firstWhere('invoice_no', 'TEST-INV-501');
         $this->assertNotNull($cand);
         $this->api('EO-10_erp_link_mismatch', 'POST', "/app/orders/{$wid}/erp-link", ['order_code' => $wcode, 'erp_sale' => $cand['id'], 'invoice_no' => 'TEST-INV-999'], $h, 409)
@@ -287,7 +289,7 @@ class ScreenApiContractTest extends TestCase
             ->assertJsonPath('data.erp_link.invoice_no', 'TEST-INV-501');
         $this->api('EO-10_erp_sync_status', 'GET', "/app/orders/{$wid}/erp-sync", [], $h);
         $this->api('EO-10_erp_sync_retry', 'POST', "/app/orders/{$wid}/erp-sync/retry", ['order_code' => $wcode], $h);
-        $this->api('EO-10_erp_link_delete', 'DELETE', "/app/orders/{$wid}/erp-link", ['order_code' => $wcode], $h)->assertJsonPath('data.erp_link', null);
+        $this->api('EO-10_erp_link_delete', 'DELETE', "/app/orders/{$wid}/erp-link", ['order_code' => $wcode], $h)->assertJsonPath('data.erp_link.invoice_no', '');
         $this->api('EO-06_erp_sale_sync_status', 'GET', "/app/erp-sales/{$eid}/erp-sync", [], $h);
 
         // ERP pull-to-refresh (manual sync).

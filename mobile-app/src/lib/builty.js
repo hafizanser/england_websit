@@ -14,8 +14,12 @@
 import { isNative } from './secureStore.js';
 import { apiUrl } from './api.js';
 
-/** Image link for <img>/download: the signed path on OUR API base (always the app's https base). */
-export const imageSrc = (info) => (info?.path ? apiUrl(info.path) : info?.url || '');
+/** Image link for <img>/download: plain URL string, or legacy {path,url} object. */
+export const imageSrc = (info) => {
+  if (!info) return '';
+  if (typeof info === 'string') return info;
+  return info.path ? apiUrl(info.path) : (info.url || '');
+};
 
 export const DOWNLOAD_FOLDER = 'England Orders';
 

@@ -113,20 +113,20 @@ class OrderAppController extends Controller
             (int) $request->query('page', 1),
             (int) $request->query('per_page', 20)
         );
-        // Invoice payment status on each ERP card (20 Nov 2026): the ERP's status of THAT invoice, or null when not
-        // reported yet. Website orders are left exactly as they were. Older app builds ignore the extra field.
+        // Invoice payment status on each ERP card (20 Nov 2026): the ERP's status of THAT invoice, or empty
+        // payment object when not reported yet. Website cards get the same empty shape (no nulls).
         $erpIds = [];
         foreach ($result['orders'] as $o) {
             if (($o['origin'] ?? '') === 'erp') {
                 $erpIds[] = (int) $o['id'];
             }
         }
-        if ($erpIds) {
-            $payments = (new ErpSaleRepo())->paymentsFor($erpIds);
-            foreach ($result['orders'] as $i => $o) {
-                if (($o['origin'] ?? '') === 'erp') {
-                    $result['orders'][$i]['payment'] = $payments[(int) $o['id']] ?? null;
-                }
+        $payments = $erpIds ? (new ErpSaleRepo())->paymentsFor($erpIds) : [];
+        foreach ($result['orders'] as $i => $o) {
+            if (($o['origin'] ?? '') === 'erp') {
+                $result['orders'][$i]['payment'] = $payments[(int) $o['id']] ?? ErpSaleRepo::emptyPayment();
+            } else {
+                $result['orders'][$i]['payment'] = ErpSaleRepo::emptyPayment();
             }
         }
         $orders = array_values($result['orders'] ?? []);
@@ -244,8 +244,7 @@ class OrderAppController extends Controller
             'origin' => $kind,
             'order_id' => $id,
             'order_code' => (string) $row['code'],
-            'builty' => $repo->builtyInfo($id, $repo->deliveryRow($id)),
-        ]);
+        ] + $repo->builtyInfo($id, $repo->deliveryRow($id)));
     }
 
     /**
@@ -334,10 +333,14 @@ class OrderAppController extends Controller
             });
         }
 
-        $builty = $repo->builtyInfo($id, $repo->deliveryRow($id));
         return AppApi::ok(
             'Builty ' . $side . ' image saved.',
-            ['origin' => $kind, 'order_id' => $id, 'order_code' => (string) $row['code'], 'side' => $side, 'builty' => $builty],
+            [
+                'origin' => $kind,
+                'order_id' => $id,
+                'order_code' => (string) $row['code'],
+                'side' => $side,
+            ] + $repo->builtyInfo($id, $repo->deliveryRow($id)),
             201
         );
     }
@@ -465,11 +468,12 @@ class OrderAppController extends Controller
         $this->guardCode($request, $row, true);
         $links = new OrderErpLinkRepo();
         $before = $links->status($id);
+        $wasLinked = ($before['invoice_no'] ?? '') !== '';
         $links->unlink($id);
-        $sent = $before ? array_keys(array_filter($before['sync'], fn ($v) => $v === 'sent')) : [];
-        return AppApi::ok($before ? 'Order unlinked from ERP invoice ' . $before['invoice_no'] . '.' : 'Order was not linked.', [
-            'order_id' => $id, 'order_code' => (string) $row['code'], 'erp_link' => null,
-            'unlinked_invoice_no' => $before['invoice_no'] ?? null, 'sent_to_erp' => $sent,
+        $sent = $wasLinked ? array_keys(array_filter($before['sync'], fn ($v) => $v === 'sent')) : [];
+        return AppApi::ok($wasLinked ? 'Order unlinked from ERP invoice ' . $before['invoice_no'] . '.' : 'Order was not linked.', [
+            'order_id' => $id, 'order_code' => (string) $row['code'], 'erp_link' => $links->emptyStatus(),
+            'unlinked_invoice_no' => $wasLinked ? (string) $before['invoice_no'] : '', 'sent_to_erp' => $sent,
         ]);
     }
 
@@ -505,7 +509,7 @@ class OrderAppController extends Controller
             $confirmed = ['front' => $link->front_erp_sha256 ?? null, 'back' => $link->back_erp_sha256 ?? null];
             $error = $link->sync_error ?? null;
             $linked = (bool) $link;
-            $invoice = $link ? (string) $link->invoice_no : null;
+            $invoice = $link ? (string) $link->invoice_no : '';
         }
         $sides = [];
         foreach (OrderDeliveryRepo::SIDES as $side => $col) {
@@ -513,14 +517,14 @@ class OrderAppController extends Controller
             $total = DB::table('fmcg_builty_photos')->where('kind', $kind)->where('record_id', $id)->where('side', $side)->count();
             $total = max($total, $sha !== '' ? 1 : 0);
             $state = $sha === '' ? 'none' : (!$linked ? 'not_linked' : (($confirmed[$side] ?? null) === $sha ? 'sent' : ($error ? 'failed' : 'pending')));
-            $sides[$side] = ['state' => $state, 'current_sent' => $state === 'sent', 'photos_kept' => $total];
+            $sides[$side] = ['state' => $state, 'current_sent' => $state === 'sent', 'photos_kept' => (int) $total];
         }
         $states = array_column($sides, 'state');
         return [
-            'origin' => $kind, 'linked' => $linked, 'invoice_no' => $invoice, 'enabled' => $push->enabled(),
+            'origin' => $kind, 'linked' => $linked, 'invoice_no' => (string) $invoice, 'enabled' => $push->enabled(),
             'state' => !$linked ? 'not_linked' : (in_array('failed', $states, true) ? 'error' : (in_array('pending', $states, true) ? 'syncing' : 'synced')),
             'sides' => $sides,
-            'last_error' => $error && $error !== 'sending (not confirmed yet)' ? (string) $error : null,
+            'last_error' => $error && $error !== 'sending (not confirmed yet)' ? (string) $error : '',
         ];
     }
 

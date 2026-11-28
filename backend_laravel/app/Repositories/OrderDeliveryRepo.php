@@ -64,7 +64,10 @@ class OrderDeliveryRepo extends BaseRepo
         $out = [];
         foreach (array_merge(self::TABS, self::LEGACY_TABS) as $t) {
             $r = $this->range($t);
-            $out[$t] = $r ? ['from' => $r[0]->toDateString(), 'to' => $r[1]->subDay()->toDateString()] : null;
+            // No nulls in /app JSON: tabs without a date window use empty from/to.
+            $out[$t] = $r
+                ? ['from' => $r[0]->toDateString(), 'to' => $r[1]->subDay()->toDateString()]
+                : ['from' => '', 'to' => ''];
         }
         return $out;
     }
@@ -221,9 +224,9 @@ class OrderDeliveryRepo extends BaseRepo
         return CarbonImmutable::parse($placedAt, 'UTC')->setTimezone($tz)->toDateString();
     }
 
-    public function iso(?string $utc): ?string
+    public function iso(?string $utc): string
     {
-        return $utc ? CarbonImmutable::parse($utc, 'UTC')->toIso8601String() : null;
+        return $utc ? CarbonImmutable::parse($utc, 'UTC')->toIso8601String() : '';
     }
 
     /**
@@ -272,7 +275,7 @@ class OrderDeliveryRepo extends BaseRepo
             'source' => (string) ($r['source'] ?? ''),
             'placed_at' => $this->iso($placed),
             'order_date' => $orderDate,
-            'delivery_date' => $r['delivery_date'] ?: null,
+            'delivery_date' => (string) ($r['delivery_date'] ?? ''),
             // The day that decides the list (Today / Tomorrow / Previous): the order / invoice date.
             'effective_date' => $orderDate,
             'customer' => [
@@ -280,25 +283,11 @@ class OrderDeliveryRepo extends BaseRepo
                 'phone' => (string) ($r['customer_phone'] ?? ''),
                 'city' => (string) ($r['customer_city'] ?? ''),
             ],
-            'pandi_name' => $r['pandi_name'] ?: null,
-            'adda_name' => $r['adda_name'] ?: null,
+            'pandi_name' => (string) ($r['pandi_name'] ?? ''),
+            'adda_name' => (string) ($r['adda_name'] ?? ''),
             'items' => $items,
             'items_count' => count($items),
-            'builty' => $this->builtySummary($r),
-        ];
-    }
-
-    /** Front/back uploaded flags only (the list never carries image URLs). */
-    public function builtySummary(array $d): array
-    {
-        $front = !empty($d['slip_path']);
-        $back = !empty($d['builty_back_path']);
-        return [
-            'front' => ['uploaded' => $front, 'uploaded_at' => $this->iso($d['slip_uploaded_at'] ?? null)],
-            'back' => ['uploaded' => $back, 'uploaded_at' => $this->iso($d['builty_back_uploaded_at'] ?? null)],
-            'uploaded_count' => (int) $front + (int) $back,
-            'complete' => $front, // the front alone completes a Builty; the back is optional
-        ];
+        ] + $this->builtyUrls((int) $r['id'], $r, $erp ? 'app.erp.builty.image' : 'app.builty.image');
     }
 
     public function orderRow(int $id): ?array
@@ -335,12 +324,12 @@ class OrderDeliveryRepo extends BaseRepo
             'source' => (string) ($o['source'] ?? ''),
             'placed_at' => $this->iso($placed),
             'order_date' => $orderDate,
-            'delivery_date' => $d['delivery_date'] ?? null,
+            'delivery_date' => (string) ($d['delivery_date'] ?? ''),
             'effective_date' => $orderDate, // the list's day: the order date, never the delivery date
             'today' => $this->businessToday(),
             'total' => round((float) ($o['total'] ?? 0), 2),
             'total_scope' => 'order',
-            'note' => $o['note'] ?? null,
+            'note' => (string) ($o['note'] ?? ''),
             'customer' => [
                 'name' => (string) ($o['customer_name'] ?? ''),
                 'phone' => (string) ($o['customer_phone'] ?? ''),
@@ -349,12 +338,16 @@ class OrderDeliveryRepo extends BaseRepo
             ],
             'items' => array_map(fn ($it) => $this->line($it), $items),
             'items_count' => count($items),
-            'pandi_name' => ($d['pandi_name'] ?? null) ?: null,
-            'adda_name' => ($d['adda_name'] ?? null) ?: null,
-            'builty' => $this->builtyInfo($id, $d),
-            // The ERP invoice this order is linked to by staff (null = not linked; its photos stay here only).
+            'pandi_name' => (string) ($d['pandi_name'] ?? ''),
+            'adda_name' => (string) ($d['adda_name'] ?? ''),
+        ] + $this->builtyUrls($id, $d, 'app.builty.image') + [
+            // Linked ERP invoice (empty invoice_no = not linked; photos stay here only).
             'erp_link' => (new OrderErpLinkRepo())->status($id),
-            'history' => array_map(fn ($h) => ['status' => $h['status'], 'note' => $h['note'], 'at' => $this->iso($h['created_at'])], $this->select(
+            'history' => array_map(fn ($h) => [
+                'status' => (string) ($h['status'] ?? ''),
+                'note' => (string) ($h['note'] ?? ''),
+                'at' => $this->iso($h['created_at'] ?? null),
+            ], $this->select(
                 'SELECT status, note, created_at FROM fmcg_order_status_history WHERE order_id = ? ORDER BY id ASC', [$id]
             )),
         ];
@@ -369,40 +362,35 @@ class OrderDeliveryRepo extends BaseRepo
     ];
 
     /**
-     * Both Builty images of one order, each with a short-lived signed URL that only
-     * opens that order's image of that side (no file path is ever exposed). The URL
-     * carries the image's hash, so a replaced image gets a new address.
+     * Builty image URLs only — one absolute signed URL per side, or "".
+     * No mime/size/path/sha nested objects in /app JSON.
+     *
+     * @return array{front_url: string, back_url: string}
      */
-    public function builtyInfo(int $orderId, ?array $d): array
+    public function builtyUrls(int $id, ?array $d, string $routeName = 'app.builty.image'): array
     {
-        $sides = [];
+        $out = ['front_url' => '', 'back_url' => ''];
+        $d = $d ?? [];
+        $ttl = (int) config('fmcg.builty_url_minutes', 30);
         foreach (self::SIDES as $side => $col) {
             if (empty($d[$col['path']])) {
-                $sides[$side] = ['uploaded' => false];
                 continue;
             }
-            $ttl = (int) config('fmcg.builty_url_minutes', 30);
-            $sides[$side] = [
-                'uploaded' => true,
-                // Signed over the PATH only (route middleware signed:relative), so the link is valid
-                // whatever scheme/host the proxy in front of the API reports. `path` is relative
-                // to the API base (the app prefixes its own https base); `url` is the same link absolute.
-                'path' => $path = \Illuminate\Support\Facades\URL::temporarySignedRoute('app.builty.image', now()->addMinutes($ttl), [
-                    'id' => $orderId, 'side' => $side, 'v' => substr((string) $d[$col['sha256']], 0, 12),
-                ], false),
-                'url' => url($path),
-                'url_expires_at' => now()->addMinutes($ttl)->toIso8601String(),
-                'mime' => (string) $d[$col['mime']],
-                'size' => (int) $d[$col['size']],
-                'width' => (int) $d[$col['width']],
-                'height' => (int) $d[$col['height']],
-                // The image's fingerprint (integrity / diagnostics; duplicates are allowed).
-                'sha256' => (string) ($d[$col['sha256']] ?? ''),
-                'uploaded_at' => $this->iso($d[$col['uploaded_at']] ?? null),
-            ];
+            // Signed over the PATH only (route middleware signed:relative).
+            $path = \Illuminate\Support\Facades\URL::temporarySignedRoute($routeName, now()->addMinutes($ttl), [
+                'id' => $id,
+                'side' => $side,
+                'v' => substr((string) ($d[$col['sha256']] ?? ''), 0, 12),
+            ], false);
+            $out[$side . '_url'] = url($path);
         }
-        $count = (int) $sides['front']['uploaded'] + (int) $sides['back']['uploaded'];
-        return $sides + ['uploaded_count' => $count, 'complete' => $sides['front']['uploaded']];
+        return $out;
+    }
+
+    /** @deprecated use builtyUrls — kept as alias for call sites still naming "info". */
+    public function builtyInfo(int $orderId, ?array $d): array
+    {
+        return $this->builtyUrls($orderId, $d, 'app.builty.image');
     }
 
     /** Create or update the order's delivery row with only the given columns. */

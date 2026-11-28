@@ -308,9 +308,9 @@ class BuiltyHistoryRetryStatusTest extends TestCase
         $this->assertNotSame($row->slip_path, $row->builty_back_path);
         $this->assertSame($this->fixtureSha('1200x1600.jpg'), hash_file('sha256', $this->slips . '/' . $row->slip_path));
         $this->assertSame($this->fixtureSha('900x1200.png'), hash_file('sha256', $this->slips . '/' . $row->builty_back_path));
-        // The app is told each side's fingerprint.
-        $this->assertSame($row->slip_sha256, $front->json('data.builty.front.sha256'));
-        $this->assertSame($row->builty_back_sha256, $back->json('data.builty.back.sha256'));
+        // The app gets absolute signed URLs for each side (no sha/mime nested object).
+        $this->assertStringContainsString('/builty/front/image', (string) $front->json('data.front_url'));
+        $this->assertStringContainsString('/builty/back/image', (string) $back->json('data.back_url'));
 
         // Sent to the ERP: each side carries its own photo (bytes hashed by the fake ERP), to ERP sale 529 only.
         $sent = collect($this->posts)->where('erp_sale_id', 529);
@@ -333,11 +333,13 @@ class BuiltyHistoryRetryStatusTest extends TestCase
         $h = $this->h();
         $local = $this->local(530);
         $files = fn () => count(glob($this->slips . '/erp-' . $local . '/*'));
-        $this->erpUpload($h, $local, '30', 'front', '1200x1600.jpg')->assertStatus(201)->assertJsonPath('data.builty.complete', true);
+        $f = $this->erpUpload($h, $local, '30', 'front', '1200x1600.jpg')->assertStatus(201);
+        $this->assertNotSame('', $f->json('data.front_url'));
 
         // The same picture as the Back: saved, its own file, linked to the ERP sale like any photo.
-        $this->erpUpload($h, $local, '30', 'back', '1200x1600.jpg')->assertStatus(201)
-            ->assertJsonPath('data.builty.back.uploaded', true)->assertJsonPath('data.builty.complete', true);
+        $bk = $this->erpUpload($h, $local, '30', 'back', '1200x1600.jpg')->assertStatus(201);
+        $this->assertNotSame('', $bk->json('data.back_url'));
+        $this->assertNotSame('', $bk->json('data.front_url'));
         $row = DB::table('fmcg_erp_sale_deliveries')->where('erp_sale_id', $local)->first();
         $this->assertNotNull($row->builty_back_path);
         $this->assertNotSame($row->slip_path, $row->builty_back_path);
@@ -368,7 +370,8 @@ class BuiltyHistoryRetryStatusTest extends TestCase
         $h = $this->h();
         $local = $this->local(529);
         $r = $this->erpUpload($h, $local, '29', 'front', '1200x1600.jpg')->assertStatus(201);
-        $r->assertJsonPath('data.builty.complete', true)->assertJsonPath('data.builty.back.uploaded', false);
+        $this->assertNotSame('', $r->json('data.front_url'));
+        $this->assertSame('', $r->json('data.back_url'));
         $row = DB::table('fmcg_erp_sale_deliveries')->where('erp_sale_id', $local)->first();
         $this->assertSame($row->slip_sha256, $this->erpBuilty[529]['front']['sha']);
         $this->assertArrayNotHasKey('back', $this->erpBuilty[529]);

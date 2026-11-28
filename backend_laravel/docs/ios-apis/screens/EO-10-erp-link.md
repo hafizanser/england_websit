@@ -17,7 +17,7 @@
   "data": {
     "order_id": 1,
     "order_code": "ENG-1001",
-    "erp_link": null,
+    "erp_link": { "erp_sale": 0, "invoice_no": "", "customer_name": "", "total": 0, "sale_date": "", "linked_at": "", "erp_unavailable": false, "sync": { "front": "none", "back": "none" }, "sync_error": "" },
     "candidates": [
       {
         "erp_sale_id": 10,
@@ -64,7 +64,7 @@ User must type the invoice number to confirm. Mismatch → `invoice_mismatch` (4
   "data": {
     "order_id": 1,
     "order_code": "ENG-1001",
-    "erp_link": null,
+    "erp_link": { "erp_sale": 0, "invoice_no": "", "customer_name": "", "total": 0, "sale_date": "", "linked_at": "", "erp_unavailable": false, "sync": { "front": "none", "back": "none" }, "sync_error": "" },
     "unlinked_invoice_no": "TEST-INV-501",
     "sent_to_erp": false
   }

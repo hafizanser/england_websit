@@ -26,7 +26,7 @@
 ```
 
 - Empty `delivery_date` string → clear (use invoice/order day).
-- Empty pandi/adda → clear to null.
+- Empty pandi/adda → clear to "".
 
 **Success 200 — `data` is the updated record**
 
@@ -43,7 +43,8 @@
     "adda_name": "TEST Adda",
     "customer": {},
     "items": [],
-    "builty": {}
+        "front_url": "",
+    "back_url": ""
   }
 }
 ```

@@ -46,7 +46,7 @@ export function useBuiltyPicker({ order, origin = 'website', onBuilty }) {
 
   const open = useCallback((s) => {
     if (!order || busy.current) return;
-    if (s === 'back' && !order.builty?.front?.uploaded) { ui.toast(FRONT_FIRST, 'error'); return; }
+    if (s === 'back' && !(order.front_url || order.builty?.front?.uploaded)) { ui.toast(FRONT_FIRST, 'error'); return; }
     setLastSide(s);
     setSide(s);
   }, [order, ui]);
@@ -58,7 +58,10 @@ export function useBuiltyPicker({ order, origin = 'website', onBuilty }) {
     try {
       const r = await Api.uploadBuilty(order.id, order.code, s, blob, `${order.code}-${s}.jpg`,
         (p) => setUpload({ side: s, progress: Math.round(p * 100) }), origin);
-      if (String(r?.order_id) !== String(order.id) || !r?.builty?.[s]?.uploaded) {
+      const frontUrl = r.front_url || r.builty?.front?.url || (r.builty?.front?.uploaded ? (order.front_url || 'uploaded') : '') || '';
+      const backUrl = r.back_url || r.builty?.back?.url || (r.builty?.back?.uploaded ? (order.back_url || 'uploaded') : '') || '';
+      const sideOk = s === 'front' ? Boolean(frontUrl) : Boolean(backUrl);
+      if (String(r?.order_id) !== String(order.id) || !sideOk) {
         throw new Error('سرور نے تصویر محفوظ ہونے کی تصدیق نہیں کی۔ دوبارہ کوشش کریں۔');
       }
       if (fromCapture) forgetCapture();
@@ -66,9 +69,12 @@ export function useBuiltyPicker({ order, origin = 'website', onBuilty }) {
       await new Promise((res) => setTimeout(res, 150)); // reference: the bar reaches 100 % before the loader goes
       setUpload(null);
       busy.current = false;
-      onBuilty?.(r.builty, s);
-      const b = r.builty;
-      ui.toast(b.front?.uploaded && b.back?.uploaded ? DONE_TOAST.both : DONE_TOAST[s], 'ok');
+      const urls = {
+        front_url: frontUrl || order.front_url || '',
+        back_url: backUrl || order.back_url || '',
+      };
+      onBuilty?.(urls, s);
+      ui.toast(urls.front_url && urls.back_url ? DONE_TOAST.both : DONE_TOAST[s], 'ok');
     } catch (e) {
       setUpload(null);
       busy.current = false;
@@ -109,7 +115,7 @@ export function useBuiltyPicker({ order, origin = 'website', onBuilty }) {
     const s = side;
     if (!s) return;
     setSide(null); // reference closeAllOv() before the picker opens
-    if (order?.builty?.[s]?.uploaded) {
+    if (order?.[`${s}_url`] || order?.builty?.[s]?.uploaded) {
       ui.confirm({
         tone: 'warn', icon: 'alert',
         title: 'تصویر تبدیل کریں؟',

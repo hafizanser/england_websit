@@ -24,12 +24,12 @@
     "source": "website",
     "placed_at": "2026-11-04T03:00:00+00:00",
     "order_date": "2026-11-04",
-    "delivery_date": null,
+    "delivery_date": "",
     "effective_date": "2026-11-04",
     "today": "2026-11-04",
     "total": 5000,
     "total_scope": "order",
-    "note": null,
+    "note": "",
     "customer": {
       "name": "TEST Ali Kiryana",
       "phone": "03001234567",
@@ -46,15 +46,11 @@
       }
     ],
     "items_count": 1,
-    "pandi_name": null,
-    "adda_name": null,
-    "builty": {
-      "front": { "uploaded": false },
-      "back": { "uploaded": false },
-      "uploaded_count": 0,
-      "complete": false
-    },
-    "erp_link": null,
+    "pandi_name": "",
+    "adda_name": "",
+        "front_url": "",
+    "back_url": "",
+    "erp_link": { "erp_sale": 0, "invoice_no": "", "customer_name": "", "total": 0, "sale_date": "", "linked_at": "", "erp_unavailable": false, "sync": { "front": "none", "back": "none" }, "sync_error": "" },
     "history": []
   }
 }
@@ -73,7 +69,7 @@
 
 ### Builty thumbnails
 
-When `builty.front.url` / `builty.back.url` are present (after upload / Builty GET):
+When `front_url.url` / `back_url.url` are present (after upload / Builty GET):
 
 `GET /app/orders/{id}/builty/{front|back}/image?expires=…&signature=…`  
 **Auth:** signed URL only (no Bearer) → image bytes.

@@ -6,16 +6,36 @@
  *   complete → green   ✓ "بلٹی کی تصاویر دیکھیں"                 → viewer
  * Front is required and Back optional (18 Nov 2026): Front alone makes a Builty complete.
  * The click never reaches the card (stopPropagation), so it opens only these screens.
+ *
+ * API shape (flat): { front_url: "https://…"|"" , back_url: "https://…"|"" }
+ * Legacy nested { front: { uploaded, url, path }, back: … } is still accepted.
  */
 import { cx } from '../lib/format.js';
+import { apiUrl } from '../lib/api.js';
 import { Icon } from './ui.jsx';
 
 export const SIDE_LABEL = { front: 'سامنے کی تصویر', back: 'پیچھے کی تصویر' };
 export const SIDE_SHORT = { front: 'سامنے', back: 'پیچھے' };
 
+/** Absolute image URL for one side, or "". */
+export function sideUrl(src, side) {
+  if (!src) return '';
+  const flat = src[`${side}_url`];
+  if (typeof flat === 'string') return flat;
+  const info = src[side] || src.builty?.[side];
+  if (!info) return '';
+  if (typeof info === 'string') return info;
+  if (info.path) return apiUrl(info.path);
+  return info.url || '';
+}
+
+export function hasSide(src, side) {
+  return Boolean(sideUrl(src, side) || src?.[side]?.uploaded || src?.builty?.[side]?.uploaded);
+}
+
 export function builtyState(b) {
-  const front = Boolean(b?.front?.uploaded);
-  const back = Boolean(b?.back?.uploaded);
+  const front = hasSide(b, 'front');
+  const back = hasSide(b, 'back');
   // `optional` lists a side that may still be added but is not needed.
   if (front) return { kind: 'complete', missing: [], optional: back ? [] : ['back'] };
   if (back) return { kind: 'partial', missing: ['front'], optional: [] };
@@ -56,7 +76,7 @@ export function BuiltySides({ builty }) {
   return (
     <span className="bsides">
       {['front', 'back'].map((side) => {
-        const ok = Boolean(builty?.[side]?.uploaded);
+        const ok = hasSide(builty, side);
         return (
           <span key={side} className={cx('bside', ok ? 'bside--ok' : 'bside--no')}>
             <Icon name={ok ? 'check' : 'clock'} size={13} strokeWidth={ok ? 3 : 2.4} />

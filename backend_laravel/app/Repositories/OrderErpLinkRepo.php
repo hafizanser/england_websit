@@ -138,11 +138,27 @@ class OrderErpLinkRepo
      *   failed   the last attempt failed (sync_error says why; retried automatically)
      *   erp_own  the ERP invoice has its own photo of this side from its own card in the app, which wins
      */
-    public function status(int $orderId): ?array
+    /** Empty erp_link object (not linked). invoice_no "" means unlinked — no nulls in /app JSON. */
+    public function emptyStatus(): array
+    {
+        return [
+            'erp_sale' => 0,
+            'invoice_no' => '',
+            'customer_name' => '',
+            'total' => 0,
+            'sale_date' => '',
+            'linked_at' => '',
+            'erp_unavailable' => false,
+            'sync' => ['front' => 'none', 'back' => 'none'],
+            'sync_error' => '',
+        ];
+    }
+
+    public function status(int $orderId): array
     {
         $link = $this->forOrder($orderId);
         if (!$link) {
-            return null;
+            return $this->emptyStatus();
         }
         $sale = DB::table('fmcg_erp_sales')->where('id', $link['erp_local_id'])->first(['erp_sale_id', 'erp_removed_at', 'customer_name', 'net_total', 'sale_date']);
         $d = DB::table('fmcg_order_deliveries')->where('order_id', $orderId)->first();
@@ -165,13 +181,13 @@ class OrderErpLinkRepo
         return [
             'erp_sale' => (int) $link['erp_local_id'],
             'invoice_no' => (string) $link['invoice_no'],
-            'customer_name' => $sale ? (string) $sale->customer_name : null,
-            'total' => $sale ? (float) $sale->net_total : null,
-            'sale_date' => $sale ? substr((string) $sale->sale_date, 0, 10) : null,
-            'linked_at' => $link['linked_at'] ? CarbonImmutable::parse($link['linked_at'], 'UTC')->toIso8601String() : null,
+            'customer_name' => $sale ? (string) $sale->customer_name : '',
+            'total' => $sale ? (float) $sale->net_total : 0.0,
+            'sale_date' => $sale ? substr((string) $sale->sale_date, 0, 10) : '',
+            'linked_at' => $link['linked_at'] ? CarbonImmutable::parse($link['linked_at'], 'UTC')->toIso8601String() : '',
             'erp_unavailable' => $stale,
             'sync' => $sides,
-            'sync_error' => $link['sync_error'] ?: null,
+            'sync_error' => (string) ($link['sync_error'] ?? ''),
         ];
     }
 }

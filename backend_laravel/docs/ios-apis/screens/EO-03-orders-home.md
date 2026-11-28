@@ -18,7 +18,7 @@
 | `per_page` | default 20 |
 | `status` | website statuses (optional; see EO-04) |
 | `origin` | `website` \| `erp` \| omit for all |
-| `builty` | `uploaded` \| `partial` \| `pending` |
+| `front_url` / `back_url` | `uploaded` \| `partial` \| `pending` |
 | `from` / `to` | `YYYY-MM-DD` (delivery date if set, else order date) |
 
 **Success 200 — `data` is an array**
@@ -38,15 +38,15 @@
       "source": "website",
       "placed_at": "2026-11-04T03:00:00+00:00",
       "order_date": "2026-11-04",
-      "delivery_date": null,
+      "delivery_date": "",
       "effective_date": "2026-11-04",
       "customer": {
         "name": "TEST Ali Kiryana",
         "phone": "03001234567",
         "city": "Lahore"
       },
-      "pandi_name": null,
-      "adda_name": null,
+      "pandi_name": "",
+      "adda_name": "",
       "items": [
         {
           "id": 1,
@@ -57,13 +57,9 @@
         }
       ],
       "items_count": 1,
-      "builty": {
-        "front": { "uploaded": false, "uploaded_at": null },
-        "back": { "uploaded": false, "uploaded_at": null },
-        "uploaded_count": 0,
-        "complete": false
-      },
-      "payment": null
+            "front_url": "",
+      "back_url": "",
+      "payment": { "status": "", "amount": 0, "paid": 0, "remaining": 0, "scope": "", "source": "", "checked_at": "" }
     },
     {
       "id": 2,
@@ -77,12 +73,8 @@
       "adda_name": "TEST Adda",
       "items": [],
       "items_count": 1,
-      "builty": {
-        "front": { "uploaded": false, "uploaded_at": null },
-        "back": { "uploaded": false, "uploaded_at": null },
-        "uploaded_count": 0,
-        "complete": false
-      },
+            "front_url": "",
+      "back_url": "",
       "payment": {
         "status": "partial",
         "amount": 12345.5,
@@ -106,7 +98,7 @@
       "today": { "from": "2026-11-04", "to": "2026-11-04" },
       "yesterday": { "from": "2026-11-03", "to": "2026-11-03" },
       "previous": { "from": "2026-10-26", "to": "2026-11-01" },
-      "all": null
+      "all": { "from": "", "to": "" }
     }
   },
   "counts": {
@@ -117,7 +109,7 @@
   },
   "sources": {
     "website": { "enabled": true },
-    "erp": { "enabled": true, "ok": true, "error": null }
+    "erp": { "enabled": true, "ok": true, "error": "" }
   }
 }
 ```

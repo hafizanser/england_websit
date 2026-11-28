@@ -37,7 +37,7 @@ function OrderCardImpl({ o, onOpen, today }) {
   const count = o.items_count ?? items.length;
   const pay = paymentOf(o);
   const qsum = quantitySummary(items);
-  const bt = BUILTY_LINE[builtyState(o.builty).kind];
+  const bt = BUILTY_LINE[builtyState(o).kind];
   const erp = o.origin === 'erp';
   const day = dayShort(o.order_date, today);
   const lastOpen = useRef(0);

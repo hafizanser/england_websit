@@ -42,6 +42,8 @@ export function paymentOf(order) {
   let outstanding = num(p.remaining ?? p.outstanding ?? p.balance ?? p.due);
   if (outstanding === null && total !== null && paid !== null) outstanding = Math.max(0, total - paid);
   if (outstanding !== null && (paid !== null || total !== null)) {
+    // Empty /app payment object (status "" + zeros) means unknown — not Fully Paid.
+    if (!word && (total ?? 0) <= EPS && (paid ?? 0) <= EPS && outstanding <= EPS) return null;
     if (outstanding <= EPS) return PAYMENT.paid;
     const received = paid !== null ? paid : Math.max(0, total - outstanding);
     return received > EPS ? PAYMENT.partial : PAYMENT.pending;

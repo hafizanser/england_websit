@@ -253,7 +253,7 @@ class ErpSalesAppTest extends TestCase
         $erp = collect($r->json('data'))->firstWhere('origin', 'erp');
         $this->assertSame('TEST-INV-501', $erp['code']);
         $this->assertSame('2026-11-04', $erp['order_date']);
-        $this->assertNull($erp['delivery_date']);
+        $this->assertSame('', $erp['delivery_date']);
         $this->assertSame('TEST ERP Pandi', $erp['pandi_name']);
         $this->assertSame(['name' => 'TEST ERP Kiryana 501', 'phone' => '03217654321', 'city' => 'Multan'], $erp['customer']);
         $this->assertSame('2 CTN + 5 PCS', $erp['items'][0]['qty_text']);
@@ -355,20 +355,22 @@ class ErpSalesAppTest extends TestCase
         $this->withHeaders($h)->post("/app/erp-sales/{$id}/builty/front", ['order_code' => 'TEST-INV-501', 'image' => $this->photo()])->assertStatus(409);
         $r = $this->withHeaders($h)->post("/app/erp-sales/{$id}/builty/front", ['order_code' => 'TEST-INV-502', 'image' => $this->photo()])->assertStatus(201);
         $this->assertSame('erp', $r->json('data.origin'));
-        $this->assertTrue($r->json('data.builty.front.uploaded'));
+        $this->assertNotSame('', $r->json('data.front_url'));
         $path = DB::table('fmcg_erp_sale_deliveries')->where('erp_sale_id', $id)->value('slip_path');
         $this->assertStringStartsWith('erp-' . $id . '/TEST-INV-502-builty-front-', $path);
 
         // The signed link opens this sale's image only; tampering is refused.
-        $url = $r->json('data.builty.front.path');
+        $abs = $r->json('data.front_url');
+        $url = parse_url($abs, PHP_URL_PATH) . '?' . parse_url($abs, PHP_URL_QUERY);
         $this->get($url)->assertOk()->assertHeader('Content-Type', 'image/jpeg');
         $this->get(str_replace("/erp-sales/{$id}/", '/erp-sales/' . $this->localId(501) . '/', $url))->assertForbidden();
         $this->get(str_replace('/erp-sales/', '/orders/', $url))->assertForbidden();
 
         $b = $this->withHeaders($h)->getJson("/app/erp-sales/{$id}/builty")->assertOk();
-        $this->assertSame(1, $b->json('data.builty.uploaded_count'));
+        $this->assertNotSame('', $b->json('data.front_url'));
+        $this->assertSame('', $b->json('data.back_url'));
         $card = collect($this->withHeaders($h)->getJson('/app/orders?tab=tomorrow')->json('data'))->firstWhere('code', 'TEST-INV-502');
-        $this->assertTrue($card['builty']['front']['uploaded']);
+        $this->assertNotSame('', $card['front_url']);
         // The website order with the same numeric id has no image.
         $this->assertSame(0, DB::table('fmcg_order_deliveries')->count());
     }
@@ -504,8 +506,9 @@ class ErpSalesAppTest extends TestCase
         $id = $this->localId(501);
 
         $this->erpDown = true;
-        $this->withHeaders($h)->post("/app/erp-sales/{$id}/builty/front", ['order_code' => 'TEST-INV-501', 'image' => $this->photo()])
-            ->assertStatus(201)->assertJsonPath('data.builty.front.uploaded', true);
+        $up = $this->withHeaders($h)->post("/app/erp-sales/{$id}/builty/front", ['order_code' => 'TEST-INV-501', 'image' => $this->photo()])
+            ->assertStatus(201);
+        $this->assertNotSame('', $up->json('data.front_url'));
         $d = DB::table('fmcg_erp_sale_deliveries')->where('erp_sale_id', $id)->first();
         $this->assertNull($d->slip_erp_sha256);
         $this->assertStringContainsString('front: ERP answered HTTP 503', (string) $d->erp_link_error);

@@ -3,6 +3,7 @@
 Base: `https://englandwaly.com/api`  
 Rule: **list → `data: [...]`** · **one record → `data: {...}`** · empty list → **`data: []`**  
 No wrappers: no `orders`, `order`, `user`, `notifications`, `notification`, `device`.
+No nulls: strings `""`, numbers `0`, booleans `false`, images full URL or `""`.
 
 ---
 
@@ -116,7 +117,7 @@ No wrappers: no `orders`, `order`, `user`, `notifications`, `notification`, `dev
       "source": "erp",
       "placed_at": "2026-11-04T04:10:00+00:00",
       "order_date": "2026-11-04",
-      "delivery_date": null,
+      "delivery_date": "",
       "effective_date": "2026-11-04",
       "customer": {
         "name": "TEST ERP Kiryana 501",
@@ -139,19 +140,17 @@ No wrappers: no `orders`, `order`, `user`, `notifications`, `notification`, `dev
         }
       ],
       "items_count": 1,
-      "builty": {
-        "front": {
-          "uploaded": false,
-          "uploaded_at": null
-        },
-        "back": {
-          "uploaded": false,
-          "uploaded_at": null
-        },
-        "uploaded_count": 0,
-        "complete": false
-      },
-      "payment": null
+      "front_url": "",
+      "back_url": "",
+      "payment": {
+        "status": "",
+        "amount": 0,
+        "paid": 0,
+        "remaining": 0,
+        "scope": "",
+        "source": "",
+        "checked_at": ""
+      }
     },
     {
       "id": 1,
@@ -162,15 +161,15 @@ No wrappers: no `orders`, `order`, `user`, `notifications`, `notification`, `dev
       "source": "website",
       "placed_at": "2026-11-04T03:00:00+00:00",
       "order_date": "2026-11-04",
-      "delivery_date": null,
+      "delivery_date": "",
       "effective_date": "2026-11-04",
       "customer": {
         "name": "TEST Ali Kiryana",
         "phone": "03001234567",
         "city": "Lahore"
       },
-      "pandi_name": null,
-      "adda_name": null,
+      "pandi_name": "",
+      "adda_name": "",
       "items": [
         {
           "id": 1,
@@ -181,19 +180,17 @@ No wrappers: no `orders`, `order`, `user`, `notifications`, `notification`, `dev
         }
       ],
       "items_count": 1,
-      "builty": {
-        "front": {
-          "uploaded": false,
-          "uploaded_at": null
-        },
-        "back": {
-          "uploaded": false,
-          "uploaded_at": null
-        },
-        "uploaded_count": 0,
-        "complete": false
-      },
-      "payment": null
+      "front_url": "",
+      "back_url": "",
+      "payment": {
+        "status": "",
+        "amount": 0,
+        "paid": 0,
+        "remaining": 0,
+        "scope": "",
+        "source": "",
+        "checked_at": ""
+      }
     },
     {
       "id": 2,
@@ -204,7 +201,7 @@ No wrappers: no `orders`, `order`, `user`, `notifications`, `notification`, `dev
       "source": "erp",
       "placed_at": "2026-11-03T11:00:00+00:00",
       "order_date": "2026-11-03",
-      "delivery_date": null,
+      "delivery_date": "",
       "effective_date": "2026-11-03",
       "customer": {
         "name": "TEST ERP Kiryana 502",
@@ -227,18 +224,8 @@ No wrappers: no `orders`, `order`, `user`, `notifications`, `notification`, `dev
         }
       ],
       "items_count": 1,
-      "builty": {
-        "front": {
-          "uploaded": false,
-          "uploaded_at": null
-        },
-        "back": {
-          "uploaded": false,
-          "uploaded_at": null
-        },
-        "uploaded_count": 0,
-        "complete": false
-      },
+      "front_url": "",
+      "back_url": "",
       "payment": {
         "status": "partial",
         "amount": 12345.5,
@@ -271,7 +258,7 @@ No wrappers: no `orders`, `order`, `user`, `notifications`, `notification`, `dev
         "from": "2026-10-26",
         "to": "2026-11-01"
       },
-      "all": null
+      "all": { "from": "", "to": "" }
     }
   },
   "counts": {
@@ -289,7 +276,7 @@ No wrappers: no `orders`, `order`, `user`, `notifications`, `notification`, `dev
       "ok": true,
       "last_success_at": "2026-11-04T05:00:00+00:00",
       "last_attempt_at": "2026-11-04T05:00:00+00:00",
-      "error": null
+      "error": ""
     }
   }
 }
@@ -324,7 +311,7 @@ No wrappers: no `orders`, `order`, `user`, `notifications`, `notification`, `dev
         "from": "2026-10-26",
         "to": "2026-11-01"
       },
-      "all": null
+      "all": { "from": "", "to": "" }
     }
   },
   "counts": {
@@ -340,7 +327,7 @@ No wrappers: no `orders`, `order`, `user`, `notifications`, `notification`, `dev
     "erp": {
       "enabled": true,
       "ok": true,
-      "error": null
+      "error": ""
     }
   }
 }
@@ -364,12 +351,12 @@ No wrappers: no `orders`, `order`, `user`, `notifications`, `notification`, `dev
     "source": "website",
     "placed_at": "2026-11-04T03:00:00+00:00",
     "order_date": "2026-11-04",
-    "delivery_date": null,
+    "delivery_date": "",
     "effective_date": "2026-11-04",
     "today": "2026-11-04",
     "total": 5000,
     "total_scope": "order",
-    "note": null,
+    "note": "",
     "customer": {
       "name": "TEST Ali Kiryana",
       "phone": "03001234567",
@@ -386,19 +373,21 @@ No wrappers: no `orders`, `order`, `user`, `notifications`, `notification`, `dev
       }
     ],
     "items_count": 1,
-    "pandi_name": null,
-    "adda_name": null,
-    "builty": {
-      "front": {
-        "uploaded": false
-      },
-      "back": {
-        "uploaded": false
-      },
-      "uploaded_count": 0,
-      "complete": false
+    "pandi_name": "",
+    "adda_name": "",
+    "front_url": "",
+    "back_url": "",
+    "erp_link": {
+      "erp_sale": 0,
+      "invoice_no": "",
+      "customer_name": "",
+      "total": 0,
+      "sale_date": "",
+      "linked_at": "",
+      "erp_unavailable": false,
+      "sync": { "front": "none", "back": "none" },
+      "sync_error": ""
     },
-    "erp_link": null,
     "history": []
   }
 }
@@ -436,9 +425,9 @@ No wrappers: no `orders`, `order`, `user`, `notifications`, `notification`, `dev
     "erp": {
       "sale_id": 502,
       "invoice_no": "TEST-INV-502",
-      "offline_no": null,
-      "vehicle": null,
-      "remarks": null,
+      "offline_no": "",
+      "vehicle": "",
+      "remarks": "",
       "pandi_name": "TEST Pandi",
       "pandi_phone": "03001112233",
       "adda_name": "TEST Adda",
@@ -447,7 +436,7 @@ No wrappers: no `orders`, `order`, `user`, `notifications`, `notification`, `dev
     },
     "placed_at": "2026-11-03T11:00:00+00:00",
     "order_date": "2026-11-03",
-    "delivery_date": null,
+    "delivery_date": "",
     "effective_date": "2026-11-03",
     "today": "2026-11-04",
     "total": 12345.5,
@@ -461,7 +450,7 @@ No wrappers: no `orders`, `order`, `user`, `notifications`, `notification`, `dev
       "source": "erp",
       "checked_at": "2026-11-04T04:30:00+00:00"
     },
-    "note": null,
+    "note": "",
     "customer": {
       "name": "TEST ERP Kiryana 502",
       "phone": "03211112233",
@@ -486,16 +475,8 @@ No wrappers: no `orders`, `order`, `user`, `notifications`, `notification`, `dev
     "adda_name": "TEST Adda",
     "pandi_from_erp": true,
     "adda_from_erp": true,
-    "builty": {
-      "front": {
-        "uploaded": false
-      },
-      "back": {
-        "uploaded": false
-      },
-      "uploaded_count": 0,
-      "complete": false
-    },
+    "front_url": "",
+    "back_url": "",
     "history": []
   }
 }
@@ -537,7 +518,7 @@ No wrappers: no `orders`, `order`, `user`, `notifications`, `notification`, `dev
     "today": "2026-11-04",
     "total": 5000,
     "total_scope": "order",
-    "note": null,
+    "note": "",
     "customer": {
       "name": "TEST Ali Kiryana",
       "phone": "03001234567",
@@ -556,17 +537,19 @@ No wrappers: no `orders`, `order`, `user`, `notifications`, `notification`, `dev
     "items_count": 1,
     "pandi_name": "TEST Pandi",
     "adda_name": "TEST Adda",
-    "builty": {
-      "front": {
-        "uploaded": false
-      },
-      "back": {
-        "uploaded": false
-      },
-      "uploaded_count": 0,
-      "complete": false
+    "front_url": "",
+    "back_url": "",
+    "erp_link": {
+      "erp_sale": 0,
+      "invoice_no": "",
+      "customer_name": "",
+      "total": 0,
+      "sale_date": "",
+      "linked_at": "",
+      "erp_unavailable": false,
+      "sync": { "front": "none", "back": "none" },
+      "sync_error": ""
     },
-    "erp_link": null,
     "history": []
   }
 }
@@ -614,25 +597,8 @@ No wrappers: no `orders`, `order`, `user`, `notifications`, `notification`, `dev
     "origin": "website",
     "order_id": 1,
     "order_code": "ENG-1001",
-    "builty": {
-      "front": {
-        "uploaded": true,
-        "path": "/app/orders/1/builty/front/image?expires=1793770200&v=0479c08203af&signature=d5788d83a7b49026c47b94e12c3dfdf2056d269b0b5cd93c2b6df082a213c0dc",
-        "url": "https://englandwaly.com/api/app/orders/1/builty/front/image?expires=1793770200&v=0479c08203af&signature=d5788d83a7b49026c47b94e12c3dfdf2056d269b0b5cd93c2b6df082a213c0dc",
-        "url_expires_at": "2026-11-04T05:30:00+00:00",
-        "mime": "image/jpeg",
-        "size": 36398,
-        "width": 1200,
-        "height": 1600,
-        "sha256": "0479c08203af47ad004d11cd45dfe8a7e58557568032d3d04d1c6329221c5e6c",
-        "uploaded_at": "2026-11-27T07:34:46+00:00"
-      },
-      "back": {
-        "uploaded": false
-      },
-      "uploaded_count": 1,
-      "complete": true
-    }
+    "front_url": "https://englandwaly.com/api/app/orders/1/builty/front/image?expires=1793770200&v=0479c08203af&signature=abc",
+    "back_url": ""
   }
 }
 ```
@@ -653,25 +619,8 @@ No wrappers: no `orders`, `order`, `user`, `notifications`, `notification`, `dev
     "order_id": 1,
     "order_code": "ENG-1001",
     "side": "front",
-    "builty": {
-      "front": {
-        "uploaded": true,
-        "path": "/app/orders/1/builty/front/image?expires=1793770200&v=0479c08203af&signature=d5788d83a7b49026c47b94e12c3dfdf2056d269b0b5cd93c2b6df082a213c0dc",
-        "url": "https://englandwaly.com/api/app/orders/1/builty/front/image?expires=1793770200&v=0479c08203af&signature=d5788d83a7b49026c47b94e12c3dfdf2056d269b0b5cd93c2b6df082a213c0dc",
-        "url_expires_at": "2026-11-04T05:30:00+00:00",
-        "mime": "image/jpeg",
-        "size": 36398,
-        "width": 1200,
-        "height": 1600,
-        "sha256": "0479c08203af47ad004d11cd45dfe8a7e58557568032d3d04d1c6329221c5e6c",
-        "uploaded_at": "2026-11-27T07:34:46+00:00"
-      },
-      "back": {
-        "uploaded": false
-      },
-      "uploaded_count": 1,
-      "complete": true
-    }
+    "front_url": "https://englandwaly.com/api/app/orders/1/builty/front/image?expires=1793770200&v=0479c08203af&signature=abc",
+    "back_url": ""
   }
 }
 ```
@@ -789,7 +738,17 @@ No wrappers: no `orders`, `order`, `user`, `notifications`, `notification`, `dev
   "data": {
     "order_id": 1,
     "order_code": "ENG-1001",
-    "erp_link": null,
+    "erp_link": {
+      "erp_sale": 0,
+      "invoice_no": "",
+      "customer_name": "",
+      "total": 0,
+      "sale_date": "",
+      "linked_at": "",
+      "erp_unavailable": false,
+      "sync": { "front": "none", "back": "none" },
+      "sync_error": ""
+    },
     "candidates": [
       {
         "erp_sale_id": 10,
@@ -831,8 +790,8 @@ No wrappers: no `orders`, `order`, `user`, `notifications`, `notification`, `dev
       "sale_date": "2026-11-04",
       "total": 5000,
       "sync": {
-        "front": null,
-        "back": null
+        "front": "",
+        "back": ""
       }
     }
   }
@@ -859,7 +818,17 @@ No wrappers: no `orders`, `order`, `user`, `notifications`, `notification`, `dev
   "data": {
     "order_id": 1,
     "order_code": "ENG-1001",
-    "erp_link": null,
+    "erp_link": {
+      "erp_sale": 0,
+      "invoice_no": "",
+      "customer_name": "",
+      "total": 0,
+      "sale_date": "",
+      "linked_at": "",
+      "erp_unavailable": false,
+      "sync": { "front": "none", "back": "none" },
+      "sync_error": ""
+    },
     "unlinked_invoice_no": "TEST-INV-501",
     "sent_to_erp": false
   }
