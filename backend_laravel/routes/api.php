@@ -254,6 +254,8 @@ Route::middleware(['cache.private', 'app.admin'])->prefix('app')->group(function
     Route::get('/orders/{id}/builty', [\App\Http\Controllers\MobileApp\OrderAppController::class, 'builty'])->whereNumber('id');
     Route::post('/orders/{id}/builty/{side}', [\App\Http\Controllers\MobileApp\OrderAppController::class, 'uploadBuilty'])
         ->whereNumber('id')->whereIn('side', ['front', 'back'])->middleware('throttle:30,1');
+    Route::delete('/orders/{id}/builty/{side}', [\App\Http\Controllers\MobileApp\OrderAppController::class, 'deleteBuilty'])
+        ->whereNumber('id')->whereIn('side', ['front', 'back'])->middleware('throttle:30,1');
     // Legacy (APK 1.1.x): the single "slip" is the Builty FRONT image.
     Route::post('/orders/{id}/slip', [\App\Http\Controllers\MobileApp\OrderAppController::class, 'uploadSlip'])->whereNumber('id');
     Route::get('/orders/{id}/slip', [\App\Http\Controllers\MobileApp\OrderAppController::class, 'slip'])->whereNumber('id');
@@ -276,6 +278,8 @@ Route::middleware(['cache.private', 'app.admin'])->prefix('app')->group(function
     Route::patch('/erp-sales/{id}/delivery', [\App\Http\Controllers\MobileApp\OrderAppController::class, 'erpUpdateDelivery'])->whereNumber('id');
     Route::get('/erp-sales/{id}/builty', [\App\Http\Controllers\MobileApp\OrderAppController::class, 'erpBuilty'])->whereNumber('id');
     Route::post('/erp-sales/{id}/builty/{side}', [\App\Http\Controllers\MobileApp\OrderAppController::class, 'erpUploadBuilty'])
+        ->whereNumber('id')->whereIn('side', ['front', 'back'])->middleware('throttle:30,1');
+    Route::delete('/erp-sales/{id}/builty/{side}', [\App\Http\Controllers\MobileApp\OrderAppController::class, 'erpDeleteBuilty'])
         ->whereNumber('id')->whereIn('side', ['front', 'back'])->middleware('throttle:30,1');
 
     // Staff inbox (England events only — see App\Services\StaffNotifications). Same contract as the

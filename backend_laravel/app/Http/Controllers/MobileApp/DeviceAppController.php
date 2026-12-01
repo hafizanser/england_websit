@@ -36,11 +36,12 @@ class DeviceAppController extends Controller
         if ($token === '' || strlen($token) > self::MAX_TOKEN || preg_match('/\s/', $token)) {
             $fields['token'] = 'A valid FCM registration token is required.';
         }
+        // Android: 8–64 [A-Za-z0-9_-]. iOS: identifierForVendor UUID (36 chars with hyphens).
         if ($deviceId !== '' && !preg_match('/^[A-Za-z0-9_-]{8,64}$/', $deviceId)) {
             $fields['device_id'] = 'device_id must be 8-64 letters, digits, "-" or "_".';
         }
-        if (!in_array($platform, ['android'], true)) {
-            $fields['platform'] = 'Only android is supported.';
+        if (!in_array($platform, ['android', 'ios'], true)) {
+            $fields['platform'] = 'platform must be android or ios.';
         }
         if ($fields) {
             AppApi::invalid($fields);

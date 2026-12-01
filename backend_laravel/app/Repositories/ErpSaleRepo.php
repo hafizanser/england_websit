@@ -66,6 +66,7 @@ class ErpSaleRepo extends BaseRepo
             }
             $it['id'] = (int) ($it['id'] ?? 0);
             $it['qty'] = is_numeric($it['qty'] ?? null) ? $it['qty'] + 0 : 0;
+            $it['unit'] = OrderDeliveryRepo::normalizeUnit((string) $it['unit']);
             return $it;
         }, array_values(array_filter($rows, 'is_array'))));
     }
@@ -90,9 +91,10 @@ class ErpSaleRepo extends BaseRepo
     /**
      * The invoice's payment status for the app (20 Nov 2026), exactly as the Accountrix ERP reported it for THIS
      * invoice (cash/bank received on it plus receipt amounts applied to it — never the customer's overall balance).
-     * Empty object = not reported (yet), or not confirmed by the ERP within payment_max_age_hours (the ERP unreachable or
-     * its feed rolled back): the app then shows no payment colour rather than an old one. Amounts are whole-invoice
-     * figures, like `total`.
+     * Empty object (status "") = not reported yet. When a valid paid/partial/unpaid was stored, it is always shown
+     * (last confirmed figure) so cards keep their colour while the rotating payment refresh catches up — blanking
+     * every invoice after payment_max_age_hours made every ERP card look "unknown" on live (iOS report 1 Dec 2026).
+     * Amounts are whole-invoice figures, like `total`.
      */
     public static function payment(array $e): array
     {
@@ -100,15 +102,11 @@ class ErpSaleRepo extends BaseRepo
         if (!in_array($status, ['paid', 'partial', 'unpaid'], true) || empty($e['payment_checked_at'])) {
             return self::emptyPayment();
         }
-        $maxAge = (int) config('fmcg.erp_sales.payment_max_age_hours', 24);
-        if ($maxAge > 0 && \Carbon\CarbonImmutable::parse((string) $e['payment_checked_at'], 'UTC')->addHours($maxAge)->isPast()) {
-            return self::emptyPayment();
-        }
         return [
             'status' => $status,
-            'amount' => round((float) $e['payment_amount'], 2),
-            'paid' => round((float) $e['payment_paid'], 2),
-            'remaining' => round((float) $e['payment_remaining'], 2),
+            'amount' => round((float) ($e['payment_amount'] ?? 0), 2),
+            'paid' => round((float) ($e['payment_paid'] ?? 0), 2),
+            'remaining' => round((float) ($e['payment_remaining'] ?? 0), 2),
             'scope' => 'whole_invoice',
             'source' => 'erp',
             'checked_at' => (new OrderDeliveryRepo())->iso($e['payment_checked_at'] ?? null),
@@ -183,11 +181,16 @@ class ErpSaleRepo extends BaseRepo
             'note' => (string) ($e['remarks'] ?? ''),
             'customer' => [
                 'name' => (string) ($e['customer_name'] ?? ''),
-                'phone' => (string) ($e['customer_phone'] ?? ''),
+                'phone' => OrderDeliveryRepo::normalizePhone((string) ($e['customer_phone'] ?? '')),
                 'address' => (string) ($e['customer_address'] ?? ''),
                 'city' => (string) ($e['city'] ?? ''),
             ],
-            'items' => $items,
+            'items' => array_map(function (array $it): array {
+                if (isset($it['unit'])) {
+                    $it['unit'] = OrderDeliveryRepo::normalizeUnit((string) $it['unit']);
+                }
+                return $it;
+            }, $items),
             'items_count' => count($items),
             'pandi_name' => $appPandi !== '' ? $appPandi : $erpPandi,
             'adda_name' => $appAdda !== '' ? $appAdda : $erpAdda,

@@ -2,8 +2,8 @@
   "openapi": "3.0.3",
   "info": {
     "title": "England Orders API",
-    "version": "2026.11.27",
-    "description": "API of **England by MT Traders** (englandwaly.com): the England Orders staff app, the public storefront, customer accounts and the website admin panel.\n\n### Two response envelopes\n* **England Orders app** (`/app/*`): `{error, message, code, data}`. Errors carry `data.reason` (e.g. `unauthenticated`, `validation_failed`, `order_mismatch`) and `data.fields` for validation.\n* **Website, customer and admin**: `{ok: true, ...}` on success and `{ok: false, error, fields?}` on errors (messages are in Roman Urdu).\n\n### Authentication\nLaravel Sanctum personal access tokens sent as `Authorization: Bearer <token>`. Get a staff app token from `POST /app/auth/login` (admin role only), an admin panel token from `POST /auth/admin/login`, a customer token from `POST /auth/customer/login`. Tokens never expire on their own; logging in again revokes the previous token of the same kind.\n\nBuilty image URLs are **temporary signed URLs** (30 minutes) and need no header.\n\n### Caching\nPublic catalogue GETs send `Cache-Control: max-age=15` and an ETag; personal and admin routes send `no-store`.\n\n### Safe testing\nEndpoints marked **Writes data** change real records on production. Use a local server, or a test product/category with `is_active=0`. Never place orders, change order status or upload Builty photos on real orders while testing.\n\nGenerated from the live Laravel routes (123 operations) on 24 Nov 2026; England Orders app endpoints regrouped by app screen and their examples replaced by actual responses (TEST records) on 27 Nov 2026.\n\n### England Orders app — screen by screen\nEach app endpoint is tagged with the screen(s) that call it (EO-01 … EO-17, see `x-screens` on the operation and the root `x-screens` list). Screens without an API of their own: EO-17 Camera capture restore. The full screen inventory, navigation flow and screen-to-endpoint mapping are in the iOS handoff package (`backend_laravel/docs/ios-developer-handoff/`). Every app example below is an actual response of this backend for TEST records (tests/Feature/ScreenApiContractTest.php).",
+    "version": "2026.12.01",
+    "description": "API of **England by MT Traders** (englandwaly.com): the England Orders staff app, the public storefront, customer accounts and the website admin panel.\n\n### Two response envelopes\n* **England Orders app** (`/app/*`): `{error, message, code, data}`. Errors carry `data.reason` (e.g. `unauthenticated`, `validation_failed`, `order_mismatch`) and `data.fields` for validation.\n* **Website, customer and admin**: `{ok: true, ...}` on success and `{ok: false, error, fields?}` on errors (messages are in Roman Urdu).\n\n### Authentication\nLaravel Sanctum personal access tokens sent as `Authorization: Bearer <token>`. Get a staff app token from `POST /app/auth/login` (admin role only), an admin panel token from `POST /auth/admin/login`, a customer token from `POST /auth/customer/login`. Tokens never expire on their own; logging in again revokes the previous token of the same kind.\n\nBuilty image URLs are **temporary signed URLs** (30 minutes) and need no header.\n\n### Caching\nPublic catalogue GETs send `Cache-Control: max-age=15` and an ETag; personal and admin routes send `no-store`.\n\n### Safe testing\nEndpoints marked **Writes data** change real records on production. Use a local server, or a test product/category with `is_active=0`. Never place orders, change order status or upload Builty photos on real orders while testing.\n\nGenerated from the live Laravel routes (123 operations) on 24 Nov 2026; England Orders app endpoints regrouped by app screen and their examples replaced by actual responses (TEST records) on 27 Nov 2026.\n\n### England Orders app — screen by screen\nEach app endpoint is tagged with the screen(s) that call it (EO-01 … EO-17, see `x-screens` on the operation and the root `x-screens` list). Screens without an API of their own: EO-17 Camera capture restore. The full screen inventory, navigation flow and screen-to-endpoint mapping are in the iOS handoff package (`backend_laravel/docs/ios-developer-handoff/`). Every app example below is an actual response of this backend for TEST records (tests/Feature/ScreenApiContractTest.php).\n\n**Contract note (1 Dec 2026):** List endpoints return `data` as a JSON array (orders/notifications) with `meta`/`counts`/`sources`/`unread` as sibling top-level fields. Builty sides are `front_url`/`back_url` (absolute signed URL or empty string). Unset strings are empty strings and numbers 0 (no JSON nulls). ERP `order_code` on write APIs is the invoice number; mismatch reason is `order_mismatch`. `platform` accepts android|ios. DELETE `/app/orders|erp-sales/{id}/builty/{side}` clears the current side.",
     "contact": {
       "name": "England by MT Traders",
       "url": "https://englandwaly.com"
@@ -779,6 +779,30 @@
               "type": "integer",
               "default": 20
             }
+          },
+          {
+            "name": "payment",
+            "in": "query",
+            "required": false,
+            "description": "Filter ERP cards by invoice payment status.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "paid",
+                "partial",
+                "unpaid"
+              ]
+            }
+          },
+          {
+            "name": "city",
+            "in": "query",
+            "required": false,
+            "description": "Exact customer city match.",
+            "schema": {
+              "type": "string"
+            },
+            "example": "Lahore"
           }
         ],
         "security": [
@@ -797,7 +821,10 @@
                     "error",
                     "message",
                     "code",
-                    "data"
+                    "data",
+                    "meta",
+                    "counts",
+                    "sources"
                   ],
                   "properties": {
                     "error": {
@@ -813,104 +840,56 @@
                       "example": 200
                     },
                     "data": {
+                      "type": "array",
+                      "description": "Order cards for this page (empty list → []).",
+                      "items": {
+                        "$ref": "#/components/schemas/OrderCard"
+                      }
+                    },
+                    "meta": {
                       "type": "object",
                       "properties": {
-                        "orders": {
+                        "tab": {
+                          "type": "string"
+                        },
+                        "page": {
+                          "type": "integer"
+                        },
+                        "per_page": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "last_page": {
+                          "type": "integer"
+                        },
+                        "has_more": {
+                          "type": "boolean"
+                        },
+                        "today": {
+                          "type": "string"
+                        },
+                        "timezone": {
+                          "type": "string"
+                        },
+                        "ranges": {
+                          "type": "object"
+                        },
+                        "cities": {
                           "type": "array",
                           "items": {
-                            "$ref": "#/components/schemas/OrderCard"
-                          }
-                        },
-                        "meta": {
-                          "type": "object",
-                          "properties": {
-                            "tab": {
-                              "type": "string"
-                            },
-                            "page": {
-                              "type": "integer"
-                            },
-                            "per_page": {
-                              "type": "integer"
-                            },
-                            "total": {
-                              "type": "integer"
-                            },
-                            "last_page": {
-                              "type": "integer"
-                            },
-                            "has_more": {
-                              "type": "boolean"
-                            },
-                            "today": {
-                              "type": "string",
-                              "format": "date"
-                            },
-                            "timezone": {
-                              "type": "string",
-                              "example": "Asia/Karachi"
-                            },
-                            "ranges": {
-                              "type": "object",
-                              "description": "Inclusive business-day range of each list (`all` = null).",
-                              "properties": {
-                                "today": {
-                                  "$ref": "#/components/schemas/DateRange"
-                                },
-                                "yesterday": {
-                                  "$ref": "#/components/schemas/DateRange"
-                                },
-                                "previous": {
-                                  "$ref": "#/components/schemas/DateRange"
-                                },
-                                "all": {
-                                  "$ref": "#/components/schemas/DateRange"
-                                },
-                                "tomorrow": {
-                                  "$ref": "#/components/schemas/DateRange"
-                                }
-                              }
-                            }
-                          }
-                        },
-                        "counts": {
-                          "type": "object",
-                          "description": "Total of every list for the SAME q/filters (independent of `tab`).",
-                          "properties": {
-                            "today": {
-                              "type": "integer"
-                            },
-                            "yesterday": {
-                              "type": "integer"
-                            },
-                            "previous": {
-                              "type": "integer"
-                            },
-                            "all": {
-                              "type": "integer"
-                            },
-                            "tomorrow": {
-                              "type": "integer"
-                            }
-                          }
-                        },
-                        "sources": {
-                          "type": "object",
-                          "properties": {
-                            "website": {
-                              "type": "object",
-                              "properties": {
-                                "enabled": {
-                                  "type": "boolean"
-                                }
-                              }
-                            },
-                            "erp": {
-                              "$ref": "#/components/schemas/ErpSourceStatus"
-                            }
-                          }
+                            "type": "string"
+                          },
+                          "description": "Distinct cities for the filter sheet (current filters except city)."
                         }
                       }
+                    },
+                    "counts": {
+                      "type": "object"
+                    },
+                    "sources": {
+                      "type": "object"
                     }
                   }
                 },
@@ -937,7 +916,8 @@
                             "customer": {
                               "name": "TEST ERP Kiryana 501",
                               "phone": "03211112233",
-                              "city": "Multan"
+                              "city": "Multan",
+                              "address": ""
                             },
                             "pandi_name": "TEST Pandi",
                             "adda_name": "TEST Adda",
@@ -967,7 +947,17 @@
                               "uploaded_count": 0,
                               "complete": false
                             },
-                            "payment": null
+                            "payment": {
+                              "status": "",
+                              "amount": 0,
+                              "paid": 0,
+                              "remaining": 0,
+                              "scope": "",
+                              "source": "",
+                              "checked_at": ""
+                            },
+                            "front_url": "",
+                            "back_url": ""
                           },
                           {
                             "id": 1,
@@ -983,7 +973,8 @@
                             "customer": {
                               "name": "TEST Ali Kiryana",
                               "phone": "03001234567",
-                              "city": "Lahore"
+                              "city": "Lahore",
+                              "address": ""
                             },
                             "pandi_name": null,
                             "adda_name": null,
@@ -1008,7 +999,9 @@
                               },
                               "uploaded_count": 0,
                               "complete": false
-                            }
+                            },
+                            "front_url": "",
+                            "back_url": ""
                           }
                         ],
                         "meta": {
@@ -1084,7 +1077,8 @@
                             "customer": {
                               "name": "TEST ERP Kiryana 502",
                               "phone": "03211112233",
-                              "city": "Multan"
+                              "city": "Multan",
+                              "address": ""
                             },
                             "pandi_name": "TEST Pandi",
                             "adda_name": "TEST Adda",
@@ -1122,7 +1116,9 @@
                               "scope": "whole_invoice",
                               "source": "erp",
                               "checked_at": "2026-11-04T04:30:00+00:00"
-                            }
+                            },
+                            "front_url": "",
+                            "back_url": ""
                           },
                           {
                             "id": 2,
@@ -1138,7 +1134,8 @@
                             "customer": {
                               "name": "TEST Bilal Store",
                               "phone": "03217654321",
-                              "city": "Multan"
+                              "city": "Multan",
+                              "address": ""
                             },
                             "pandi_name": null,
                             "adda_name": null,
@@ -1163,7 +1160,9 @@
                               },
                               "uploaded_count": 0,
                               "complete": false
-                            }
+                            },
+                            "front_url": "",
+                            "back_url": ""
                           }
                         ],
                         "meta": {
@@ -1239,7 +1238,8 @@
                             "customer": {
                               "name": "TEST Ali Kiryana",
                               "phone": "03001234567",
-                              "city": "Lahore"
+                              "city": "Lahore",
+                              "address": ""
                             },
                             "pandi_name": null,
                             "adda_name": null,
@@ -1264,7 +1264,9 @@
                               },
                               "uploaded_count": 0,
                               "complete": false
-                            }
+                            },
+                            "front_url": "",
+                            "back_url": ""
                           },
                           {
                             "id": 1,
@@ -1280,7 +1282,8 @@
                             "customer": {
                               "name": "TEST ERP Kiryana 503",
                               "phone": "03211112233",
-                              "city": "Multan"
+                              "city": "Multan",
+                              "address": ""
                             },
                             "pandi_name": "TEST Pandi",
                             "adda_name": "TEST Adda",
@@ -1310,7 +1313,17 @@
                               "uploaded_count": 0,
                               "complete": false
                             },
-                            "payment": null
+                            "payment": {
+                              "status": "",
+                              "amount": 0,
+                              "paid": 0,
+                              "remaining": 0,
+                              "scope": "",
+                              "source": "",
+                              "checked_at": ""
+                            },
+                            "front_url": "",
+                            "back_url": ""
                           }
                         ],
                         "meta": {
@@ -1386,7 +1399,8 @@
                             "customer": {
                               "name": "TEST ERP Kiryana 501",
                               "phone": "03211112233",
-                              "city": "Multan"
+                              "city": "Multan",
+                              "address": ""
                             },
                             "pandi_name": "TEST Pandi",
                             "adda_name": "TEST Adda",
@@ -1416,7 +1430,17 @@
                               "uploaded_count": 0,
                               "complete": false
                             },
-                            "payment": null
+                            "payment": {
+                              "status": "",
+                              "amount": 0,
+                              "paid": 0,
+                              "remaining": 0,
+                              "scope": "",
+                              "source": "",
+                              "checked_at": ""
+                            },
+                            "front_url": "",
+                            "back_url": ""
                           },
                           {
                             "id": 1,
@@ -1432,7 +1456,8 @@
                             "customer": {
                               "name": "TEST Ali Kiryana",
                               "phone": "03001234567",
-                              "city": "Lahore"
+                              "city": "Lahore",
+                              "address": ""
                             },
                             "pandi_name": null,
                             "adda_name": null,
@@ -1457,7 +1482,9 @@
                               },
                               "uploaded_count": 0,
                               "complete": false
-                            }
+                            },
+                            "front_url": "",
+                            "back_url": ""
                           },
                           {
                             "id": 2,
@@ -1473,7 +1500,8 @@
                             "customer": {
                               "name": "TEST ERP Kiryana 502",
                               "phone": "03211112233",
-                              "city": "Multan"
+                              "city": "Multan",
+                              "address": ""
                             },
                             "pandi_name": "TEST Pandi",
                             "adda_name": "TEST Adda",
@@ -1511,7 +1539,9 @@
                               "scope": "whole_invoice",
                               "source": "erp",
                               "checked_at": "2026-11-04T04:30:00+00:00"
-                            }
+                            },
+                            "front_url": "",
+                            "back_url": ""
                           },
                           {
                             "id": 2,
@@ -1527,7 +1557,8 @@
                             "customer": {
                               "name": "TEST Bilal Store",
                               "phone": "03217654321",
-                              "city": "Multan"
+                              "city": "Multan",
+                              "address": ""
                             },
                             "pandi_name": null,
                             "adda_name": null,
@@ -1552,7 +1583,9 @@
                               },
                               "uploaded_count": 0,
                               "complete": false
-                            }
+                            },
+                            "front_url": "",
+                            "back_url": ""
                           },
                           {
                             "id": 3,
@@ -1568,7 +1601,8 @@
                             "customer": {
                               "name": "TEST Ali Kiryana",
                               "phone": "03001234567",
-                              "city": "Lahore"
+                              "city": "Lahore",
+                              "address": ""
                             },
                             "pandi_name": null,
                             "adda_name": null,
@@ -1593,7 +1627,9 @@
                               },
                               "uploaded_count": 0,
                               "complete": false
-                            }
+                            },
+                            "front_url": "",
+                            "back_url": ""
                           }
                         ],
                         "meta": {
@@ -1669,7 +1705,8 @@
                             "customer": {
                               "name": "TEST ERP Kiryana 503",
                               "phone": "03211112233",
-                              "city": "Multan"
+                              "city": "Multan",
+                              "address": ""
                             },
                             "pandi_name": "TEST Pandi",
                             "adda_name": "TEST Adda",
@@ -1699,7 +1736,17 @@
                               "uploaded_count": 0,
                               "complete": false
                             },
-                            "payment": null
+                            "payment": {
+                              "status": "",
+                              "amount": 0,
+                              "paid": 0,
+                              "remaining": 0,
+                              "scope": "",
+                              "source": "",
+                              "checked_at": ""
+                            },
+                            "front_url": "",
+                            "back_url": ""
                           },
                           {
                             "id": 4,
@@ -1715,7 +1762,8 @@
                             "customer": {
                               "name": "TEST Bilal Store",
                               "phone": "03217654321",
-                              "city": "Multan"
+                              "city": "Multan",
+                              "address": ""
                             },
                             "pandi_name": null,
                             "adda_name": null,
@@ -1740,7 +1788,9 @@
                               },
                               "uploaded_count": 0,
                               "complete": false
-                            }
+                            },
+                            "front_url": "",
+                            "back_url": ""
                           }
                         ],
                         "meta": {
@@ -1816,7 +1866,8 @@
                             "customer": {
                               "name": "TEST ERP Kiryana 502",
                               "phone": "03211112233",
-                              "city": "Multan"
+                              "city": "Multan",
+                              "address": ""
                             },
                             "pandi_name": "TEST Pandi",
                             "adda_name": "TEST Adda",
@@ -1854,7 +1905,9 @@
                               "scope": "whole_invoice",
                               "source": "erp",
                               "checked_at": "2026-11-04T04:30:00+00:00"
-                            }
+                            },
+                            "front_url": "",
+                            "back_url": ""
                           }
                         ],
                         "meta": {
@@ -1930,7 +1983,8 @@
                             "customer": {
                               "name": "TEST Bilal Store",
                               "phone": "03217654321",
-                              "city": "Multan"
+                              "city": "Multan",
+                              "address": ""
                             },
                             "pandi_name": null,
                             "adda_name": null,
@@ -1955,7 +2009,9 @@
                               },
                               "uploaded_count": 0,
                               "complete": false
-                            }
+                            },
+                            "front_url": "",
+                            "back_url": ""
                           }
                         ],
                         "meta": {
@@ -3029,6 +3085,82 @@
         "x-screens": [
           "EO-09"
         ]
+      },
+      "delete": {
+        "operationId": "delete_app_orders_id_builty_side",
+        "tags": [
+          "EO-09 · Builty upload"
+        ],
+        "summary": "Remove current Builty image (website)",
+        "description": "Clears the current front or back photo for a website order. History files/rows are kept. Body requires order_code matching the order code.",
+        "security": [
+          {
+            "StaffAppBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id.",
+            "schema": {
+              "type": "integer"
+            },
+            "example": 1
+          },
+          {
+            "name": "side",
+            "in": "path",
+            "required": true,
+            "description": "Builty side.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "front",
+                "back"
+              ]
+            },
+            "example": "front"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "order_code"
+                ],
+                "properties": {
+                  "order_code": {
+                    "type": "string",
+                    "description": "Must match list/detail code (ERP: invoice number). Mismatch → 409 order_mismatch."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Side cleared. data carries origin, order_id, order_code, side, front_url, back_url.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteOk"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "order_mismatch"
+          },
+          "404": {
+            "description": "Order/sale or side not found"
+          }
+        }
       }
     },
     "/app/orders/{id}/builty/{side}/image": {
@@ -5044,7 +5176,7 @@
           "EO-07 · Delivery edit sheet"
         ],
         "summary": "Save delivery details (ERP invoice)",
-        "description": "**Screens:** EO-07 Delivery edit sheet\n\nStored in the England database (fmcg_erp_sale_deliveries); the ERP invoice is never changed.\n\n**Audience:** England Orders app (internal staff) — used by the England Orders app (Android today, iOS next).\n\n**Writes data.** Use test data or a local server; never change real customer orders, invoices or payments.",
+        "description": "**Screens:** EO-07 Delivery edit sheet\n\nStored in the England database (fmcg_erp_sale_deliveries); the ERP invoice is never changed.\n\n**Audience:** England Orders app (internal staff) — used by the England Orders app (Android today, iOS next).\n\n**Writes data.** Use test data or a local server; never change real customer orders, invoices or payments. order_code = ERP invoice number (list/detail code). Mismatch reason: order_mismatch.",
         "x-audience": "mobile",
         "x-used-by-england-orders-app": true,
         "parameters": [
@@ -5484,7 +5616,7 @@
           "EO-09 · Builty upload"
         ],
         "summary": "Upload / replace a Builty side (ERP invoice)",
-        "description": "**Screens:** EO-09 Builty upload\n\nStored in England and then sent to the ERP sale after the response. Rate limited 30/min.\n\n**Audience:** England Orders app (internal staff) — used by the England Orders app (Android today, iOS next).\n\n**Middleware:** `throttle:30,1`\n\n**Writes data.** Use test data or a local server; never change real customer orders, invoices or payments.",
+        "description": "**Screens:** EO-09 Builty upload\n\nStored in England and then sent to the ERP sale after the response. Rate limited 30/min.\n\n**Audience:** England Orders app (internal staff) — used by the England Orders app (Android today, iOS next).\n\n**Middleware:** `throttle:30,1`\n\n**Writes data.** Use test data or a local server; never change real customer orders, invoices or payments. order_code = ERP invoice number (list/detail code). Mismatch reason: order_mismatch.",
         "x-audience": "mobile",
         "x-used-by-england-orders-app": true,
         "parameters": [
@@ -5745,6 +5877,82 @@
         "x-screens": [
           "EO-09"
         ]
+      },
+      "delete": {
+        "operationId": "delete_app_erp_sales_id_builty_side",
+        "tags": [
+          "EO-09 · Builty upload"
+        ],
+        "summary": "Remove current Builty image (ERP)",
+        "description": "Clears the current front or back photo for an ERP sale. order_code must be the invoice number (code). Mismatch → 409 order_mismatch.",
+        "security": [
+          {
+            "StaffAppBearer": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "required": true,
+            "description": "Record id.",
+            "schema": {
+              "type": "integer"
+            },
+            "example": 1
+          },
+          {
+            "name": "side",
+            "in": "path",
+            "required": true,
+            "description": "Builty side.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "front",
+                "back"
+              ]
+            },
+            "example": "front"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "order_code"
+                ],
+                "properties": {
+                  "order_code": {
+                    "type": "string",
+                    "description": "Must match list/detail code (ERP: invoice number). Mismatch → 409 order_mismatch."
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Side cleared. data carries origin, order_id, order_code, side, front_url, back_url.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SiteOk"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "order_mismatch"
+          },
+          "404": {
+            "description": "Order/sale or side not found"
+          }
+        }
       }
     },
     "/app/erp-sales/{id}/builty/{side}/image": {
@@ -6339,7 +6547,9 @@
                     "error",
                     "message",
                     "code",
-                    "data"
+                    "data",
+                    "unread",
+                    "meta"
                   ],
                   "properties": {
                     "error": {
@@ -6347,24 +6557,40 @@
                       "example": false
                     },
                     "message": {
-                      "type": "string",
-                      "example": "Notifications retrieved."
+                      "type": "string"
                     },
                     "code": {
                       "type": "integer",
                       "example": 200
                     },
                     "data": {
+                      "type": "array",
+                      "items": {
+                        "$ref": "#/components/schemas/AppNotification"
+                      },
+                      "description": "Newest first; empty → []."
+                    },
+                    "unread": {
+                      "type": "integer",
+                      "description": "Total unread for this admin (not only this page)."
+                    },
+                    "meta": {
                       "type": "object",
                       "properties": {
-                        "notifications": {
-                          "type": "array",
-                          "items": {
-                            "$ref": "#/components/schemas/AppNotification"
-                          }
-                        },
-                        "unread": {
+                        "page": {
                           "type": "integer"
+                        },
+                        "per_page": {
+                          "type": "integer"
+                        },
+                        "total": {
+                          "type": "integer"
+                        },
+                        "last_page": {
+                          "type": "integer"
+                        },
+                        "has_more": {
+                          "type": "boolean"
                         }
                       }
                     }
@@ -6420,6 +6646,29 @@
           "EO-03",
           "EO-11",
           "EO-13"
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "default": 1
+            }
+          },
+          {
+            "name": "per_page",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 5,
+              "maximum": 50,
+              "default": 20
+            }
+          }
         ]
       }
     },
@@ -6733,14 +6982,17 @@
                   },
                   "device_id": {
                     "type": "string",
-                    "pattern": "^[A-Za-z0-9_-]{8,64}$"
+                    "pattern": "^[A-Za-z0-9_-]{8,64}$",
+                    "description": "Android id or iOS identifierForVendor UUID (hyphens allowed)."
                   },
                   "platform": {
                     "type": "string",
                     "enum": [
-                      "android"
+                      "android",
+                      "ios"
                     ],
-                    "default": "android"
+                    "default": "android",
+                    "description": "android or ios (iOS identifierForVendor UUID allowed in device_id)."
                   },
                   "app_version": {
                     "type": "string",
@@ -15312,16 +15564,23 @@
             "type": "string"
           },
           "phone": {
-            "type": "string"
-          },
-          "city": {
-            "type": "string"
+            "type": "string",
+            "description": "Normalised +92########## when a PK mobile is recognised; otherwise digits or empty."
           },
           "address": {
             "type": "string",
-            "description": "Detail only."
+            "description": "Always present on list and detail; empty when unknown."
+          },
+          "city": {
+            "type": "string"
           }
-        }
+        },
+        "required": [
+          "name",
+          "phone",
+          "address",
+          "city"
+        ]
       },
       "OrderLine": {
         "type": "object",
@@ -15336,7 +15595,8 @@
             "type": "string"
           },
           "unit": {
-            "type": "string"
+            "type": "string",
+            "description": "Canonical lowercase when recognised: carton|box|bundle|pcs|dozen; otherwise trimmed lowercase passthrough."
           },
           "qty": {
             "type": "integer"
@@ -15460,16 +15720,11 @@
       },
       "Payment": {
         "type": "object",
-        "nullable": true,
-        "description": "ERP invoices only, read from the ERP's own receipts. null when not known yet.",
+        "description": "ERP invoices: last confirmed paid|partial|unpaid. Unknown/website → status empty and amounts 0 (never JSON null).",
         "properties": {
           "status": {
             "type": "string",
-            "enum": [
-              "paid",
-              "partial",
-              "unpaid"
-            ]
+            "description": "paid | partial | unpaid | empty"
           },
           "amount": {
             "type": "number"
@@ -15482,22 +15737,26 @@
           },
           "scope": {
             "type": "string",
-            "enum": [
-              "whole_invoice"
-            ]
+            "description": "whole_invoice or empty"
           },
           "source": {
             "type": "string",
-            "enum": [
-              "erp"
-            ]
+            "description": "erp or empty"
           },
           "checked_at": {
             "type": "string",
-            "format": "date-time",
-            "nullable": true
+            "description": "ISO-8601 or empty"
           }
-        }
+        },
+        "required": [
+          "status",
+          "amount",
+          "paid",
+          "remaining",
+          "scope",
+          "source",
+          "checked_at"
+        ]
       },
       "OrderCard": {
         "type": "object",
@@ -15537,8 +15796,7 @@
           },
           "delivery_date": {
             "type": "string",
-            "format": "date",
-            "nullable": true
+            "description": "YYYY-MM-DD or empty."
           },
           "effective_date": {
             "type": "string",
@@ -15549,12 +15807,10 @@
             "$ref": "#/components/schemas/Customer"
           },
           "pandi_name": {
-            "type": "string",
-            "nullable": true
+            "type": "string"
           },
           "adda_name": {
-            "type": "string",
-            "nullable": true
+            "type": "string"
           },
           "items": {
             "type": "array",
@@ -15565,13 +15821,24 @@
           "items_count": {
             "type": "integer"
           },
-          "builty": {
-            "$ref": "#/components/schemas/BuiltySummary"
-          },
           "payment": {
             "$ref": "#/components/schemas/Payment"
+          },
+          "front_url": {
+            "type": "string",
+            "description": "Absolute signed image URL, or empty."
+          },
+          "back_url": {
+            "type": "string",
+            "description": "Absolute signed image URL, or empty."
           }
-        }
+        },
+        "required": [
+          "back_url",
+          "customer",
+          "front_url",
+          "payment"
+        ]
       },
       "ErpLinkStatus": {
         "type": "object",
@@ -15741,7 +16008,21 @@
               }
             }
           }
-        ]
+        ],
+        "properties": {
+          "front_url": {
+            "type": "string"
+          },
+          "back_url": {
+            "type": "string"
+          },
+          "payment": {
+            "$ref": "#/components/schemas/Payment"
+          },
+          "customer": {
+            "$ref": "#/components/schemas/Customer"
+          }
+        }
       },
       "ErpSourceStatus": {
         "type": "object",

@@ -231,14 +231,25 @@ class NotificationAppApiTest extends TestCase
         $this->assertSame('shipped', DB::table('fmcg_orders')->where('id', $this->orderId)->value('status'));
     }
 
-    public function test_the_list_is_newest_first_and_capped_at_100_with_a_full_unread_count(): void
+    public function test_the_list_is_newest_first_paginated_with_a_full_unread_count(): void
     {
         $svc = app(StaffNotifications::class);
-        for ($i = 1; $i <= 105; $i++) {
+        for ($i = 1; $i <= 55; $i++) {
             $svc->orderStatusChanged($this->orderId, 'ENG-TEST', 'pending', 'confirmed', 10000 + $i);
         }
-        $r = $this->inbox($this->token())->assertJsonPath('unread', 105)->assertJsonCount(100, 'data');
+        $t = $this->token();
+        $r = $this->withToken($t)->getJson('/app/notifications?page=1&per_page=20')->assertOk()
+            ->assertJsonPath('unread', 55)
+            ->assertJsonPath('meta.page', 1)
+            ->assertJsonPath('meta.per_page', 20)
+            ->assertJsonPath('meta.total', 55)
+            ->assertJsonPath('meta.last_page', 3)
+            ->assertJsonPath('meta.has_more', true)
+            ->assertJsonCount(20, 'data');
         $ids = collect($r->json('data'))->pluck('id')->all();
         $this->assertSame($ids, collect($ids)->sortDesc()->values()->all());
+        $this->withToken($t)->getJson('/app/notifications?page=3&per_page=20')->assertOk()
+            ->assertJsonCount(15, 'data')
+            ->assertJsonPath('meta.has_more', false);
     }
 }

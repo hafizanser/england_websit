@@ -107,6 +107,8 @@ class OrderAppController extends Controller
                 'status' => (string) $request->query('status', ''),
                 'origin' => (string) $request->query('origin', ''),
                 'builty' => (string) $request->query('builty', (string) $request->query('slip', '')),
+                'payment' => (string) $request->query('payment', ''),
+                'city' => (string) $request->query('city', ''),
                 'from' => (string) $request->query('from', ''),
                 'to' => (string) $request->query('to', ''),
             ],
@@ -264,6 +266,54 @@ class OrderAppController extends Controller
     public function erpUploadBuilty(Request $request, int $id, string $side)
     {
         return $this->storeBuilty($request, 'erp', $id, $side);
+    }
+
+    /** Clear the current Builty image of one side (history rows / files are kept). */
+    public function deleteBuilty(Request $request, int $id, string $side)
+    {
+        return $this->clearBuilty($request, 'website', $id, $side);
+    }
+
+    public function erpDeleteBuilty(Request $request, int $id, string $side)
+    {
+        return $this->clearBuilty($request, 'erp', $id, $side);
+    }
+
+    private function clearBuilty(Request $request, string $kind, int $id, string $side)
+    {
+        if (!in_array($side, self::SIDES, true)) {
+            AppApi::halt('Unknown Builty side. Use front or back.', 404, 'not_found');
+        }
+        $repo = $this->repo($kind);
+        $row = $this->recordOr404($kind, $id);
+        $this->guardCode($request, $row, true);
+        $col = OrderDeliveryRepo::SIDES[$side];
+        $values = [];
+        foreach (['path', 'mime', 'size', 'width', 'height', 'sha256', 'uploaded_at', 'uploaded_by'] as $k) {
+            $values[$col[$k]] = null;
+        }
+        // ERP confirmation of this side no longer applies once the current photo is cleared.
+        if ($kind === 'erp') {
+            $values[$side === 'front' ? 'slip_erp_sha256' : 'builty_back_erp_sha256'] = null;
+        } else {
+            $link = DB::table('fmcg_order_erp_links')->where('order_id', $id)->first();
+            if ($link) {
+                DB::table('fmcg_order_erp_links')->where('order_id', $id)->update([
+                    ($side === 'front' ? 'front_erp_sha256' : 'back_erp_sha256') => null,
+                    'updated_at' => gmdate('Y-m-d H:i:s'),
+                ]);
+            }
+        }
+        $repo->upsert($id, $values);
+        return AppApi::ok(
+            'Builty ' . $side . ' image removed.',
+            [
+                'origin' => $kind,
+                'order_id' => $id,
+                'order_code' => (string) $row['code'],
+                'side' => $side,
+            ] + $repo->builtyInfo($id, $repo->deliveryRow($id))
+        );
     }
 
     private function storeBuilty(Request $request, string $kind, int $id, string $side)
@@ -586,7 +636,11 @@ class OrderAppController extends Controller
         return $row;
     }
 
-    /** The order code the app shows must match the order id it is writing to. */
+    /**
+     * The order code the app shows must match the order id it is writing to.
+     * Website: ENG-… code. ERP sales: the invoice number (`code` / `invoice_no`, e.g. "96").
+     * Mismatch reason is always `order_mismatch` (not invoice_mismatch — that is only for ERP-link APIs).
+     */
     private function guardCode(Request $request, array $row, bool $required = false): void
     {
         $code = trim((string) $request->input('order_code', ''));

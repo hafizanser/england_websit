@@ -130,7 +130,14 @@ class PushAppApiTest extends TestCase
         $this->withToken($t)->postJson('/app/devices', [])->assertStatus(422)->assertJsonPath('data.reason', 'validation_failed');
         $this->withToken($t)->postJson('/app/devices', ['token' => 'has space', 'device_id' => 'x'])->assertStatus(422)
             ->assertJsonStructure(['data' => ['fields' => ['token', 'device_id']]]);
-        $this->withToken($t)->postJson('/app/devices', ['token' => 'ok-token', 'platform' => 'ios'])->assertStatus(422);
+        $this->withToken($t)->postJson('/app/devices', ['token' => 'ok-token', 'platform' => 'web'])->assertStatus(422)
+            ->assertJsonPath('data.fields.platform', 'platform must be android or ios.');
+        $this->withToken($t)->postJson('/app/devices', [
+            'token' => 'ok-ios-token',
+            'platform' => 'ios',
+            'device_id' => 'AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE',
+        ])->assertOk()->assertJsonPath('data.registered', true);
+        $this->assertSame('ios', DB::table('fmcg_app_devices')->where('token', 'ok-ios-token')->value('platform'));
     }
 
     public function test_registration_refresh_reassignment_and_own_only_unregister(): void
@@ -181,6 +188,8 @@ class PushAppApiTest extends TestCase
         $this->assertSame('orders', $m['android']['notification']['channel_id']);
         $this->assertSame('n' . $nid, $m['android']['notification']['tag']);
         $this->assertSame('high', $m['android']['priority']);
+        $this->assertSame('default', $m['apns']['payload']['aps']['sound']);
+        $this->assertSame(1, $m['apns']['payload']['aps']['badge']); // one unread for this admin after the event
         $this->assertStringContainsString('ENG-' . (1000 + $this->orderId), $m['notification']['title']);
         $flat = json_encode($m, JSON_UNESCAPED_UNICODE);
         foreach (['98765', '98,765', 'علی کریانہ', '03001234567', 'Akbari'] as $secret) {

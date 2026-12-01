@@ -204,7 +204,7 @@ class ScreenApiContractTest extends TestCase
             ->assertJsonStructure([
                 'data' => [['key', 'id', 'origin', 'code', 'status', 'order_date', 'customer' => ['name', 'phone', 'city'], 'front_url', 'back_url']],
                 'counts' => ['today', 'yesterday', 'previous', 'all'],
-                'meta' => ['tab', 'today', 'page', 'per_page', 'total', 'last_page', 'ranges'],
+                'meta' => ['tab', 'today', 'page', 'per_page', 'total', 'last_page', 'ranges', 'cities'],
                 'sources' => ['website', 'erp'],
             ])->json();
         $today = $todayBody['data'];

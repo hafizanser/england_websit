@@ -325,18 +325,19 @@ class ErpPaymentSyncTest extends TestCase
         $this->assertNotContains('603', explode(',', end($this->paymentCalls)));
     }
 
-    public function test_a_status_the_erp_has_not_confirmed_for_a_day_is_not_shown(): void
+    public function test_a_status_stale_for_a_day_is_still_shown_as_last_confirmed(): void
     {
         (new ErpSalesSync())->run();
         $this->assertSame('partial', collect($this->api('/app/orders?tab=all')->json('data'))->firstWhere('code', 'TEST-INV-602')['payment']['status']);
-        // The ERP becomes unreachable / is rolled back: payments can no longer be confirmed.
+        // The ERP becomes unreachable / is rolled back: payments can no longer be re-confirmed.
+        // Cards keep the last confirmed colour so every ERP order does not look "unknown" (iOS report 1 Dec 2026).
         $this->erpHasPayments = false;
         CarbonImmutable::setTestNow(CarbonImmutable::now()->addHours(25));
         (new ErpSalesSync())->run();
         $this->assertSame('partial', $this->row(602)->payment_status, 'the last confirmed figure is kept in the copy');
-        $this->assertSame('', collect($this->api('/app/orders?tab=all')->json('data'))->firstWhere('code', 'TEST-INV-602')['payment']['status'], 'but not shown as current');
-        $this->assertSame('', $this->api('/app/erp-sales/' . $this->localId(602))->json('data.payment.status'));
-        // Confirmed again → shown again.
+        $this->assertSame('partial', collect($this->api('/app/orders?tab=all')->json('data'))->firstWhere('code', 'TEST-INV-602')['payment']['status']);
+        $this->assertSame('partial', $this->api('/app/erp-sales/' . $this->localId(602))->json('data.payment.status'));
+        // Confirmed again → still shown.
         $this->erpHasPayments = true;
         $this->runLater();
         $this->assertSame('partial', collect($this->api('/app/orders?tab=all')->json('data'))->firstWhere('code', 'TEST-INV-602')['payment']['status']);

@@ -15,34 +15,53 @@ use Illuminate\Support\Facades\DB;
  * The same contract as the ERP's shopkeeper inbox (Api\V1\CustomerNotificationController),
  * so the app code mirrors Masoom's — but on the England backend, for England admins:
  *
- *   GET  /app/notifications            → data: [...], unread (sibling)
+ *   GET  /app/notifications            → data: [...], unread + meta (siblings)
  *   POST /app/notifications/{id}/read  → data: { id, type, … }   (404 not_found)
  *   POST /app/notifications/read-all   → data: { marked }
  *
- * Each row: { id, type, title, body, route, read, createdAt }, newest first, at most 100;
+ * Each row: { id, type, title, body, route, read, createdAt }, newest first.
  * `unread` counts every row this admin has not read, not only the ones returned.
  * Behind app.admin (an England admin's app token) like every other /app route. The rows are
  * England events only (StaffNotifications) — this database holds no Masoom or other-company data.
  */
 class NotificationAppController extends Controller
 {
-    public const LIST_LIMIT = 100;
+    public const DEFAULT_PER_PAGE = 20;
+    public const MAX_PER_PAGE = 50;
 
     public function index(Request $request)
     {
         $adminId = $this->adminId($request);
-        $rows = $this->query($adminId)->orderByDesc('n.id')->limit(self::LIST_LIMIT)->get();
+        $page = max(1, (int) $request->query('page', 1));
+        $perPage = max(5, min(self::MAX_PER_PAGE, (int) $request->query('per_page', self::DEFAULT_PER_PAGE)));
+
+        $total = (int) DB::table('fmcg_app_notifications')->count();
+        $rows = $this->query($adminId)
+            ->orderByDesc('n.id')
+            ->offset(($page - 1) * $perPage)
+            ->limit($perPage)
+            ->get();
         $unread = DB::table('fmcg_app_notifications as n')
             ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('fmcg_app_notification_reads as r')
                 ->whereColumn('r.notification_id', 'n.id')->where('r.admin_id', $adminId))
             ->count();
 
-        // data = array of rows (empty → []); unread sits beside data.
+        $lastPage = max(1, (int) ceil($total / $perPage));
+        // data = array of rows (empty → []); unread + meta sit beside data.
         return AppApi::ok(
             'Notifications retrieved.',
             $rows->map(fn ($r) => $this->row($r))->values()->all(),
             200,
-            ['unread' => $unread]
+            [
+                'unread' => $unread,
+                'meta' => (object) [
+                    'page' => $page,
+                    'per_page' => $perPage,
+                    'total' => $total,
+                    'last_page' => $lastPage,
+                    'has_more' => $page < $lastPage,
+                ],
+            ]
         );
     }
 

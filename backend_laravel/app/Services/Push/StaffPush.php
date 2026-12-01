@@ -19,7 +19,8 @@ use Illuminate\Support\Facades\Log;
  * The payload is a doorbell only: the row's title (an order or invoice number and a status, never a
  * price, customer or address), a neutral body, and data { notification_id, route, type }. The app
  * reads the full row from the authenticated API. Android `tag` = the row id, so the same row can
- * never stand twice in the tray.
+ * never stand twice in the tray. iOS needs the `notification` + `apns.payload.aps` blocks (badge =
+ * that admin's unread count) or the banner never appears when the app is backgrounded / killed.
  *
  * Never throws: a Firebase failure is logged (without the token) and the event that caused it has
  * already been saved.
@@ -45,8 +46,13 @@ class StaffPush
             if (!$n) {
                 return $out + ['skipped' => 'no_row'];
             }
-            $message = $this->message($n);
+            $badges = [];
             foreach ($this->recipients() as $d) {
+                $adminId = (int) $d->admin_id;
+                if (!array_key_exists($adminId, $badges)) {
+                    $badges[$adminId] = $this->unreadFor($adminId);
+                }
+                $message = $this->message($n, (string) ($d->platform ?: 'android'), $badges[$adminId]);
                 $r = $this->fcm->send((string) $d->token, $message);
                 if ($r['ok']) {
                     $out['sent']++;
@@ -66,18 +72,43 @@ class StaffPush
         return $out;
     }
 
-    /** The FCM v1 message (without the token). */
-    public function message(object $n): array
+    /**
+     * The FCM v1 message (without the token).
+     * Always includes `notification` + `data` + platform blocks so Android and iOS both show a banner.
+     */
+    public function message(object $n, string $platform = 'android', int $badge = 0): array
     {
         $id = (string) (int) $n->id;
-        return [
+        $msg = [
             'notification' => ['title' => (string) $n->title, 'body' => self::BODY],
-            'data' => ['notification_id' => $id, 'route' => (string) $n->route, 'type' => (string) $n->type],
+            'data' => [
+                'notification_id' => $id,
+                'route' => (string) $n->route,
+                'type' => (string) $n->type,
+            ],
             'android' => [
                 'priority' => 'high',
                 'notification' => ['channel_id' => self::CHANNEL, 'tag' => 'n' . $id],
             ],
+            // iOS (and harmless on Android): banner when backgrounded + home-screen badge.
+            'apns' => [
+                'payload' => [
+                    'aps' => [
+                        'sound' => 'default',
+                        'badge' => max(0, $badge),
+                    ],
+                ],
+            ],
         ];
+        return $msg;
+    }
+
+    private function unreadFor(int $adminId): int
+    {
+        return (int) DB::table('fmcg_app_notifications as n')
+            ->whereNotExists(fn ($q) => $q->select(DB::raw(1))->from('fmcg_app_notification_reads as r')
+                ->whereColumn('r.notification_id', 'n.id')->where('r.admin_id', $adminId))
+            ->count();
     }
 
     private function recipients()
@@ -90,7 +121,7 @@ class StaffPush
             ->whereColumn('t.tokenable_id', 'd.admin_id')
             ->where(fn ($q) => $q->whereNull('t.expires_at')->orWhere('t.expires_at', '>', now('UTC')))
             ->where('a.role', 'admin')
-            ->select('d.id', 'd.token')
+            ->select('d.id', 'd.token', 'd.platform', 'd.admin_id')
             ->orderBy('d.id')
             ->get();
     }

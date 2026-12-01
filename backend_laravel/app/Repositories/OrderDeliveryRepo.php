@@ -130,6 +130,17 @@ class OrderDeliveryRepo extends BaseRepo
         } elseif ($slip === 'partial') {
             $sql[] = '(x.slip_path IS NULL AND x.builty_back_path IS NOT NULL)';
         }
+        // ERP invoice payment (website orders have no payment → never match paid/partial/unpaid).
+        $payment = (string) ($f['payment'] ?? '');
+        if (in_array($payment, ['paid', 'partial', 'unpaid'], true)) {
+            $sql[] = '(x.kind = \'erp\' AND x.payment_status = ?)';
+            $b[] = $payment;
+        }
+        $city = trim((string) ($f['city'] ?? ''));
+        if ($city !== '') {
+            $sql[] = 'x.customer_city = ?';
+            $b[] = $city;
+        }
         foreach (['from' => '>=', 'to' => '<='] as $key => $op) {
             $v = (string) ($f[$key] ?? '');
             if (!preg_match('/^\d{4}-\d{2}-\d{2}$/', $v)) {
@@ -149,19 +160,21 @@ class OrderDeliveryRepo extends BaseRepo
      * Website orders and ERP sales as one list `x` with the same columns. ERP sales are the
      * staff app's read-only copy (fmcg_erp_sales); ones the ERP no longer lists are left out.
      */
-    private const COLS = 'kind, id, code, status, source, placed_at, base_date, total, customer_name, customer_phone, customer_city,
-        delivery_date, pandi_name, adda_name, slip_path, slip_uploaded_at, builty_back_path, builty_back_uploaded_at';
+    private const COLS = 'kind, id, code, status, source, placed_at, base_date, total, customer_name, customer_phone, customer_address, customer_city,
+        payment_status, delivery_date, pandi_name, adda_name, slip_path, slip_uploaded_at, builty_back_path, builty_back_uploaded_at';
 
     private const FROM = " FROM (
         SELECT 'website' AS kind, o.id, o.code, o.status, o.source, COALESCE(o.placed_at, o.created_at) AS placed_at, NULL AS base_date, o.total,
-               c.name AS customer_name, c.phone AS customer_phone, c.city AS customer_city,
+               c.name AS customer_name, c.phone AS customer_phone, c.address AS customer_address, c.city AS customer_city,
+               NULL AS payment_status,
                d.delivery_date, d.pandi_name, d.adda_name, d.slip_path, d.slip_uploaded_at, d.builty_back_path, d.builty_back_uploaded_at
           FROM fmcg_orders o
           LEFT JOIN fmcg_customers c ON c.id = o.customer_id
           LEFT JOIN fmcg_order_deliveries d ON d.order_id = o.id
         UNION ALL
         SELECT 'erp' AS kind, e.id, e.invoice_no AS code, e.erp_status AS status, 'erp' AS source, e.erp_created_at AS placed_at, e.sale_date AS base_date, e.net_total AS total,
-               e.customer_name, e.customer_phone, e.city AS customer_city,
+               e.customer_name, e.customer_phone, e.customer_address, e.city AS customer_city,
+               e.payment_status,
                ed.delivery_date, COALESCE(ed.pandi_name, e.erp_pandi_name) AS pandi_name, COALESCE(ed.adda_name, e.erp_adda_name) AS adda_name,
                ed.slip_path, ed.slip_uploaded_at, ed.builty_back_path, ed.builty_back_uploaded_at
           FROM fmcg_erp_sales e
@@ -201,6 +214,14 @@ class OrderDeliveryRepo extends BaseRepo
         }
         $lines = $this->linesFor($webIds);
         $erpLines = (new ErpSaleRepo())->linesFor($erpIds);
+        // Distinct cities for the filter sheet (current filters except city itself).
+        $cityFilters = $filters;
+        unset($cityFilters['city']);
+        [$cSql, $cB] = $this->filterWhere($cityFilters);
+        $cities = $this->select(
+            'SELECT DISTINCT x.customer_city AS city' . self::FROM . "WHERE {$cSql} AND x.customer_city IS NOT NULL AND x.customer_city <> '' ORDER BY x.customer_city ASC LIMIT 200",
+            $cB
+        );
         return [
             'orders' => array_map(fn ($r) => $this->card($r, $r['kind'] === 'erp' ? ($erpLines[(int) $r['id']] ?? []) : ($lines[(int) $r['id']] ?? [])), $rows),
             'meta' => [
@@ -210,6 +231,7 @@ class OrderDeliveryRepo extends BaseRepo
                 'today' => $this->businessToday(),
                 'timezone' => (string) config('fmcg.business_timezone'),
                 'ranges' => $this->ranges(),
+                'cities' => array_values(array_map(fn ($r) => (string) $r['city'], $cities)),
             ],
             'counts' => $counts,
         ];
@@ -255,9 +277,42 @@ class OrderDeliveryRepo extends BaseRepo
             'id' => (int) $it['id'],
             'name' => (string) $it['name'],
             'sub' => (string) ($it['sub'] ?? ''),
-            'unit' => (string) ($it['unit'] ?? ''),
+            'unit' => self::normalizeUnit((string) ($it['unit'] ?? '')),
             'qty' => (int) $it['qty'],
         ];
+    }
+
+    /** Canonical unit labels for the staff app (lowercase). Unknown values pass through trimmed. */
+    public static function normalizeUnit(string $unit): string
+    {
+        $u = mb_strtolower(trim($unit));
+        $map = [
+            'carton' => 'carton', 'ctn' => 'carton', 'catoon' => 'carton',
+            'box' => 'box', 'bx' => 'box',
+            'bundle' => 'bundle', 'bndl' => 'bundle',
+            'pcs' => 'pcs', 'pc' => 'pcs', 'piece' => 'pcs', 'pieces' => 'pcs',
+            'dozen' => 'dozen', 'doz' => 'dozen',
+        ];
+        return $map[$u] ?? $u;
+    }
+
+    /** Pakistan mobile → +92########## ; empty → "". */
+    public static function normalizePhone(string $phone): string
+    {
+        $digits = preg_replace('/\D+/', '', $phone) ?? '';
+        if ($digits === '') {
+            return '';
+        }
+        if (str_starts_with($digits, '92') && strlen($digits) >= 12) {
+            return '+' . $digits;
+        }
+        if (str_starts_with($digits, '0') && strlen($digits) === 11) {
+            return '+92' . substr($digits, 1);
+        }
+        if (strlen($digits) === 10 && str_starts_with($digits, '3')) {
+            return '+92' . $digits;
+        }
+        return $phone !== '' && str_starts_with(trim($phone), '+') ? '+' . $digits : $digits;
     }
 
     private function card(array $r, array $items): array
@@ -280,7 +335,8 @@ class OrderDeliveryRepo extends BaseRepo
             'effective_date' => $orderDate,
             'customer' => [
                 'name' => (string) ($r['customer_name'] ?? ''),
-                'phone' => (string) ($r['customer_phone'] ?? ''),
+                'phone' => self::normalizePhone((string) ($r['customer_phone'] ?? '')),
+                'address' => (string) ($r['customer_address'] ?? ''),
                 'city' => (string) ($r['customer_city'] ?? ''),
             ],
             'pandi_name' => (string) ($r['pandi_name'] ?? ''),
@@ -332,7 +388,7 @@ class OrderDeliveryRepo extends BaseRepo
             'note' => (string) ($o['note'] ?? ''),
             'customer' => [
                 'name' => (string) ($o['customer_name'] ?? ''),
-                'phone' => (string) ($o['customer_phone'] ?? ''),
+                'phone' => self::normalizePhone((string) ($o['customer_phone'] ?? '')),
                 'address' => (string) ($o['customer_address'] ?? ''),
                 'city' => (string) ($o['customer_city'] ?? ''),
             ],
