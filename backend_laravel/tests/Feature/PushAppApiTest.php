@@ -113,7 +113,7 @@ class PushAppApiTest extends TestCase
 
     private function register(string $auth, string $fcm, string $device): void
     {
-        $this->withToken($auth)->postJson('/app/devices', ['token' => $fcm, 'platform' => 'android', 'device_id' => $device, 'app_version' => '1.5.0'])
+        $this->withToken($auth)->postJson('/app/devices', ['device_token' => $fcm, 'platform' => 'android', 'device_id' => $device, 'app_version' => '1.5.0'])
             ->assertOk()->assertJsonPath('data.registered', true);
     }
 
@@ -133,16 +133,22 @@ class PushAppApiTest extends TestCase
         $this->postJson('/app/devices/unregister', ['token' => 'abc'])->assertStatus(401);
         $t = $this->login();
         $this->withToken($t)->postJson('/app/devices', [])->assertStatus(422)->assertJsonPath('data.reason', 'validation_failed');
-        $this->withToken($t)->postJson('/app/devices', ['token' => 'has space', 'device_id' => 'x'])->assertStatus(422)
-            ->assertJsonStructure(['data' => ['fields' => ['token', 'device_id']]]);
-        $this->withToken($t)->postJson('/app/devices', ['token' => 'ok-token', 'platform' => 'web'])->assertStatus(422)
+        $this->withToken($t)->postJson('/app/devices', ['device_token' => 'has space', 'device_id' => 'x'])->assertStatus(422)
+            ->assertJsonStructure(['data' => ['fields' => ['device_token', 'device_id']]]);
+        $this->withToken($t)->postJson('/app/devices', ['device_token' => 'ok-token', 'platform' => 'web'])->assertStatus(422)
             ->assertJsonPath('data.fields.platform', 'platform must be android or ios.');
         $this->withToken($t)->postJson('/app/devices', [
-            'token' => 'ok-ios-token',
+            'device_token' => 'ok-ios-token',
             'platform' => 'ios',
             'device_id' => 'AAAAAAAA-BBBB-CCCC-DDDD-EEEEEEEEEEEE',
         ])->assertOk()->assertJsonPath('data.registered', true);
         $this->assertSame('ios', DB::table('fmcg_app_devices')->where('token', 'ok-ios-token')->value('platform'));
+        // Legacy `token` still works (Android builds).
+        $this->withToken($t)->postJson('/app/devices', [
+            'token' => 'legacy-android-token',
+            'platform' => 'android',
+            'device_id' => 'device-legacy01',
+        ])->assertOk()->assertJsonPath('data.registered', true);
     }
 
     public function test_registration_refresh_reassignment_and_own_only_unregister(): void

@@ -13,8 +13,10 @@ use Laravel\Sanctum\PersonalAccessToken;
 /**
  * Phones registered for push (Firebase Cloud Messaging) by signed-in England admins.
  *
- *   POST /app/devices             { token, platform?, device_id?, app_version? } → { device: { id, registered } }
- *   POST /app/devices/unregister  { token }                                       → { removed }
+ *   POST /app/devices             { device_token, platform?, device_id?, app_version? } → { id, registered }
+ *   POST /app/devices/unregister  { device_token }                                       → { removed }
+ *
+ * Same param name as Accountrix/Masoom (`device_token`). Legacy `token` is still accepted.
  *
  * Behind app.admin like every /app route. A token is stored against the admin AND the exact app
  * sign-in that sent it; pushes go only to devices whose sign-in still exists (StaffPush), so a
@@ -29,12 +31,12 @@ class DeviceAppController extends Controller
 
     public function store(Request $request)
     {
-        $token = trim((string) $request->input('token', ''));
+        $token = $this->fcmToken($request);
         $deviceId = trim((string) $request->input('device_id', ''));
         $platform = (string) $request->input('platform', 'android');
         $fields = [];
         if ($token === '' || strlen($token) > self::MAX_TOKEN || preg_match('/\s/', $token)) {
-            $fields['token'] = 'A valid FCM registration token is required.';
+            $fields['device_token'] = 'A valid FCM registration token is required.';
         }
         // Android: 8–64 [A-Za-z0-9_-]. iOS: identifierForVendor UUID (36 chars with hyphens).
         if ($deviceId !== '' && !preg_match('/^[A-Za-z0-9_-]{8,64}$/', $deviceId)) {
@@ -83,15 +85,25 @@ class DeviceAppController extends Controller
 
     public function destroy(Request $request)
     {
-        $token = trim((string) $request->input('token', ''));
+        $token = $this->fcmToken($request);
         if ($token === '') {
-            AppApi::invalid(['token' => 'The FCM token to remove is required.']);
+            AppApi::invalid(['device_token' => 'The FCM token to remove is required.']);
         }
         $removed = DB::table('fmcg_app_devices')
             ->where('token_hash', hash('sha256', $token))
             ->where('admin_id', $this->adminId($request))
             ->delete();
         return AppApi::ok($removed ? 'Device removed.' : 'Nothing to remove.', ['removed' => (int) $removed]);
+    }
+
+    /** Accountrix name first; legacy `token` still accepted. */
+    private function fcmToken(Request $request): string
+    {
+        $primary = trim((string) $request->input('device_token', ''));
+        if ($primary !== '') {
+            return $primary;
+        }
+        return trim((string) $request->input('token', ''));
     }
 
     private function adminId(Request $request): int

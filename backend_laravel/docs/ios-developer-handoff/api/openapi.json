@@ -6997,10 +6997,15 @@
                   "app_version": {
                     "type": "string",
                     "maxLength": 20
+                  },
+                  "device_token": {
+                    "type": "string",
+                    "maxLength": 4096,
+                    "description": "FCM registration token (Accountrix/Masoom name). Legacy alias: token."
                   }
                 },
                 "required": [
-                  "token"
+                  "device_token"
                 ]
               },
               "examples": {
@@ -7009,7 +7014,8 @@
                     "token": "test-fcm-token-0001",
                     "platform": "android",
                     "device_id": "test-device-1",
-                    "app_version": "1.8.3"
+                    "app_version": "1.8.3",
+                    "device_token": "test-fcm-token-0001"
                   }
                 }
               }
@@ -7191,16 +7197,21 @@
                 "properties": {
                   "token": {
                     "type": "string"
+                  },
+                  "device_token": {
+                    "type": "string",
+                    "description": "FCM registration token (Accountrix/Masoom name). Legacy alias: token."
                   }
                 },
                 "required": [
-                  "token"
+                  "device_token"
                 ]
               },
               "examples": {
                 "EO-16_device_unregister": {
                   "value": {
-                    "token": "test-fcm-token-0001"
+                    "token": "test-fcm-token-0001",
+                    "device_token": "test-fcm-token-0001"
                   }
                 }
               }

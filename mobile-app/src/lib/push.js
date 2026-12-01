@@ -62,7 +62,7 @@ export async function listen(next) {
   await P.addListener('registration', async ({ value }) => {
     if (!value) return;
     try {
-      await Api.registerDevice({ token: value, platform: 'android', device_id: await deviceId(), app_version: APP_VERSION });
+      await Api.registerDevice({ device_token: value, token: value, platform: 'android', device_id: await deviceId(), app_version: APP_VERSION });
       await writeSecure(TOKEN_KEY, value);
     } catch { /* retried on the next start / token refresh */ }
   });

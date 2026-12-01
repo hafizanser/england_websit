@@ -298,5 +298,5 @@ export const Api = {
   markAllNotificationsRead: () => request('/app/notifications/read-all', { method: 'POST', body: {} }),
   /** FCM device for this signed-in admin (re-sent on every token refresh). */
   registerDevice: (device) => request('/app/devices', { method: 'POST', body: device }),
-  unregisterDevice: (token) => request('/app/devices/unregister', { method: 'POST', body: { token } }),
+  unregisterDevice: (token) => request('/app/devices/unregister', { method: 'POST', body: { device_token: token, token } }),
 };
