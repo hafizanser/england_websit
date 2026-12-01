@@ -16,11 +16,13 @@ use Illuminate\Support\Facades\Log;
  * is the England team's shared feed (same rows for every admin), so every signed-in England
  * admin's phones get it; nobody outside the England admins can register a device at all.
  *
- * The payload is a doorbell only: the row's title (an order or invoice number and a status, never a
- * price, customer or address), a neutral body, and data { notification_id, route, type }. The app
- * reads the full row from the authenticated API. Android `tag` = the row id, so the same row can
- * never stand twice in the tray. iOS needs the `notification` + `apns.payload.aps` blocks (badge =
- * that admin's unread count) or the banner never appears when the app is backgrounded / killed.
+ * FCM payload shape matches Accountrix/Masoom (FcmNotificationPayload + FcmPushService):
+ *   notification { title, body }
+ *   data { notification_id, id, type, notify_type, category, badge, unread_count,
+ *          click_action, route, path, section, inbox_type, channel, … }
+ *   apns.payload.aps.badge = unread (int); data.badge / unread_count are strings
+ * Title is the inbox title (order/invoice + status only). Body stays a neutral doorbell line so
+ * the tray never shows customer/price. The app loads the full row from GET /app/notifications.
  *
  * Never throws: a Firebase failure is logged (without the token) and the event that caused it has
  * already been saved.
@@ -29,6 +31,7 @@ class StaffPush
 {
     public const CHANNEL = 'orders';
     public const BODY = 'تفصیل دیکھنے کے لیے کھولیں';
+    public const CLICK_ACTION = 'FLUTTER_NOTIFICATION_CLICK';
 
     public function __construct(private FcmClient $fcm)
     {
@@ -73,34 +76,87 @@ class StaffPush
     }
 
     /**
-     * The FCM v1 message (without the token).
-     * Always includes `notification` + `data` + platform blocks so Android and iOS both show a banner.
+     * The FCM v1 message (without the token) — Accountrix-compatible shape.
+     *
+     * @return array{notification: array{title: string, body: string}, data: array<string, string>, android: array, apns: array}
      */
     public function message(object $n, string $platform = 'android', int $badge = 0): array
     {
         $id = (string) (int) $n->id;
-        $msg = [
-            'notification' => ['title' => (string) $n->title, 'body' => self::BODY],
-            'data' => [
-                'notification_id' => $id,
-                'route' => (string) $n->route,
-                'type' => (string) $n->type,
+        $inboxType = (string) ($n->type ?? '');
+        $route = (string) ($n->route ?? '');
+        $map = self::mapInboxType($inboxType);
+        $badge = max(0, $badge);
+        $badgeStr = (string) $badge;
+
+        // All data values must be strings (FCM HTTP v1 requirement), same as Accountrix.
+        $data = [
+            'notification_id' => $id,
+            'id' => $id,
+            // App icon / list key (order_status | erp_sale_created | …). Channel also kept separately.
+            'type' => $inboxType !== '' ? $inboxType : 'activity',
+            'notify_type' => $map['notify_type'],
+            'category' => $map['category'],
+            'badge' => $badgeStr,
+            'unread_count' => $badgeStr,
+            'click_action' => self::CLICK_ACTION,
+            'route' => $route,
+            'path' => $route,
+            'section' => $map['section'],
+            'inbox_type' => $inboxType,
+            'channel' => $map['channel'],
+        ];
+
+        return [
+            'notification' => [
+                'title' => (string) ($n->title ?? ''),
+                'body' => self::BODY,
             ],
+            'data' => $data,
+            // England Capacitor Android channel (Accountrix omits this; harmless on iOS).
             'android' => [
                 'priority' => 'high',
                 'notification' => ['channel_id' => self::CHANNEL, 'tag' => 'n' . $id],
             ],
-            // iOS (and harmless on Android): banner when backgrounded + home-screen badge.
+            // Accountrix: aps.badge is int; data.badge stays string for the open app.
             'apns' => [
                 'payload' => [
                     'aps' => [
                         'sound' => 'default',
-                        'badge' => max(0, $badge),
+                        'badge' => $badge,
                     ],
                 ],
             ],
         ];
-        return $msg;
+    }
+
+    /**
+     * Map England inbox types → Accountrix-style channel / chip / section.
+     *
+     * @return array{channel: string, notify_type: string, category: string, section: string}
+     */
+    public static function mapInboxType(string $inboxType): array
+    {
+        return match ($inboxType) {
+            'order_created', 'order_status' => [
+                'channel' => 'activity',
+                'notify_type' => 'bookings',
+                'category' => 'bookings',
+                'section' => 'orders',
+            ],
+            'erp_sale_created' => [
+                'channel' => 'activity',
+                'notify_type' => 'bookings',
+                'category' => 'bookings',
+                'section' => 'erp-sales',
+            ],
+            default => [
+                'channel' => 'activity',
+                'notify_type' => 'general',
+                'category' => 'general',
+                'section' => 'notifications',
+            ],
+        };
     }
 
     private function unreadFor(int $adminId): int

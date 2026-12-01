@@ -11,13 +11,14 @@ use RuntimeException;
 /**
  * Firebase Cloud Messaging HTTP v1 sender (the current API; the legacy server-key API is shut down).
  *
- * Authenticates with a Firebase service-account JSON key: a short-lived OAuth2 access token is
- * obtained by signing a JWT (RS256) with the key and exchanging it at Google's token endpoint,
- * then cached until shortly before it expires. No extra Composer package is needed.
+ * Same credential pattern as Accountrix/Masoom: FCM_SERVICE_ACCOUNT_PATH + FCM_PROJECT_ID
+ * (config fmcg.push.service_account_path / project_id). Authenticates with a Firebase
+ * service-account JSON key: a short-lived OAuth2 access token is obtained by signing a JWT
+ * (RS256) and exchanging it at Google's token endpoint, then cached until shortly before it
+ * expires. No extra Composer package is needed.
  *
- * The key file lives OUTSIDE the web root (config fmcg.push.credentials = absolute path, from the
- * FCM_CREDENTIALS env value). Its contents are never logged, returned or sent anywhere but Google.
- * Not configured (no path / unreadable file) → enabled() is false and nothing is sent.
+ * Key contents are never logged, returned or sent anywhere but Google.
+ * Not configured (no path / unreadable file / missing project id) → enabled() is false.
  */
 class FcmClient
 {
@@ -43,6 +44,7 @@ class FcmClient
         if (!$key) {
             return ['ok' => false, 'status' => 0, 'invalid_token' => false, 'error' => 'not_configured'];
         }
+        // Accountrix pattern: project id comes from .env (FCM_PROJECT_ID), not only the JSON.
         $url = 'https://fcm.googleapis.com/v1/projects/' . rawurlencode($key['project_id']) . '/messages:send';
         $body = ['message' => ['token' => $token] + $message];
 
@@ -107,17 +109,18 @@ class FcmClient
             return $this->key ?: null;
         }
         $this->key = [];
-        $path = (string) config('fmcg.push.credentials', '');
-        if ($path === '' || !is_file($path) || !is_readable($path)) {
+        $path = (string) (config('fmcg.push.service_account_path') ?: config('fmcg.push.credentials', ''));
+        $projectId = (string) config('fmcg.push.project_id', '');
+        if ($path === '' || $projectId === '' || !is_file($path) || !is_readable($path)) {
             return null;
         }
         $json = json_decode((string) file_get_contents($path), true);
         if (!is_array($json) || ($json['type'] ?? '') !== 'service_account'
-            || empty($json['project_id']) || empty($json['client_email']) || empty($json['private_key'])) {
+            || empty($json['client_email']) || empty($json['private_key'])) {
             return null;
         }
         $this->key = [
-            'project_id' => (string) $json['project_id'],
+            'project_id' => $projectId,
             'client_email' => (string) $json['client_email'],
             'private_key' => (string) $json['private_key'],
             'token_uri' => (string) ($json['token_uri'] ?? self::TOKEN_URL),

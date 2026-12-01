@@ -76,12 +76,16 @@ return [
     ],
 
     // Push notifications to the staff app (Firebase Cloud Messaging HTTP v1, App\Services\Push).
-    // FCM_CREDENTIALS = absolute path to the Firebase service-account JSON key, kept OUTSIDE the web
-    // root (e.g. /home1/codelpsc/private/firebase-england-orders.json). Empty or unreadable = push off;
-    // the in-app inbox works either way.
+    // Same env names as Accountrix/Masoom: FCM_SERVICE_ACCOUNT_PATH + FCM_PROJECT_ID.
+    // Absolute path to the service-account JSON (preferably outside the web root). Empty / unreadable
+    // or missing project id = push off; the in-app inbox works either way.
     'push' => [
-        'credentials' => (string) env('FCM_CREDENTIALS', ''),
+        'service_account_path' => (string) env('FCM_SERVICE_ACCOUNT_PATH', env('FCM_CREDENTIALS', '')),
+        'project_id' => (string) env('FCM_PROJECT_ID', ''),
+        'server_key' => (string) env('FCM_SERVER_KEY', ''), // unused (legacy); HTTP v1 uses the JSON
         'timeout' => (int) env('FCM_TIMEOUT', 6),
+        // Back-compat alias used by older tests / docs.
+        'credentials' => (string) env('FCM_SERVICE_ACCOUNT_PATH', env('FCM_CREDENTIALS', '')),
     ],
 
     'ffmpeg_path'  => env('FMCG_FFMPEG_PATH', 'ffmpeg'),

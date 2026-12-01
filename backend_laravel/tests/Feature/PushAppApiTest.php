@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 
 namespace Tests\Feature;
 
@@ -60,7 +60,12 @@ class PushAppApiTest extends TestCase
         $this->keyFile = tempnam(sys_get_temp_dir(), 'sa');
         file_put_contents($this->keyFile, json_encode(['type' => 'service_account', 'project_id' => self::PROJECT,
             'client_email' => 'push@test-england-orders.iam.gserviceaccount.com', 'private_key' => $pem, 'token_uri' => self::TOKEN_URI]));
-        config(['fmcg.push.credentials' => $this->keyFile, 'fmcg.business_timezone' => 'Asia/Karachi']);
+        config([
+            'fmcg.push.service_account_path' => $this->keyFile,
+            'fmcg.push.credentials' => $this->keyFile,
+            'fmcg.push.project_id' => self::PROJECT,
+            'fmcg.business_timezone' => 'Asia/Karachi',
+        ]);
 
         Admin::create(['username' => 'teamlead', 'password' => password_hash('secret-pass', PASSWORD_DEFAULT), 'role' => 'admin']);
         Admin::create(['username' => 'dispatch', 'password' => password_hash('secret-pass-2', PASSWORD_DEFAULT), 'role' => 'admin']);
@@ -184,13 +189,27 @@ class PushAppApiTest extends TestCase
         $this->assertSame('Bearer ya29.test-access', $c->header('Authorization')[0]);
         $m = $c->data()['message'];
         $nid = (int) DB::table('fmcg_app_notifications')->value('id');
-        $this->assertSame(['notification_id' => (string) $nid, 'route' => '/orders/' . $this->orderId, 'type' => 'order_status'], $m['data']);
+        $route = '/orders/' . $this->orderId;
+        $this->assertSame((string) $nid, $m['data']['notification_id']);
+        $this->assertSame((string) $nid, $m['data']['id']);
+        $this->assertSame('order_status', $m['data']['type']);
+        $this->assertSame('order_status', $m['data']['inbox_type']);
+        $this->assertSame('activity', $m['data']['channel']);
+        $this->assertSame('bookings', $m['data']['notify_type']);
+        $this->assertSame('bookings', $m['data']['category']);
+        $this->assertSame('orders', $m['data']['section']);
+        $this->assertSame($route, $m['data']['route']);
+        $this->assertSame($route, $m['data']['path']);
+        $this->assertSame('1', $m['data']['badge']);
+        $this->assertSame('1', $m['data']['unread_count']);
+        $this->assertSame('FLUTTER_NOTIFICATION_CLICK', $m['data']['click_action']);
         $this->assertSame('orders', $m['android']['notification']['channel_id']);
         $this->assertSame('n' . $nid, $m['android']['notification']['tag']);
         $this->assertSame('high', $m['android']['priority']);
         $this->assertSame('default', $m['apns']['payload']['aps']['sound']);
-        $this->assertSame(1, $m['apns']['payload']['aps']['badge']); // one unread for this admin after the event
+        $this->assertSame(1, $m['apns']['payload']['aps']['badge']); // int on APNS; string in data
         $this->assertStringContainsString('ENG-' . (1000 + $this->orderId), $m['notification']['title']);
+        $this->assertSame('تفصیل دیکھنے کے لیے کھولیں', $m['notification']['body']);
         $flat = json_encode($m, JSON_UNESCAPED_UNICODE);
         foreach (['98765', '98,765', 'علی کریانہ', '03001234567', 'Akbari'] as $secret) {
             $this->assertStringNotContainsString($secret, $flat, "push payload must not carry {$secret}");
@@ -272,14 +291,18 @@ class PushAppApiTest extends TestCase
 
     public function test_without_firebase_credentials_nothing_is_sent_and_the_inbox_still_works(): void
     {
-        config(['fmcg.push.credentials' => '']);
+        config(['fmcg.push.service_account_path' => '', 'fmcg.push.credentials' => '', 'fmcg.push.project_id' => '']);
         $lead = $this->login();
         $this->register($lead, 'fcm-lead-1', 'device-lead0001');
         $this->changeStatus($lead, 'shipped')->assertOk();
         $this->assertCount(0, Http::recorded());
         $this->withToken($lead)->getJson('/app/notifications')->assertOk()->assertJsonPath('unread', 1);
 
-        config(['fmcg.push.credentials' => '/nonexistent/firebase.json']);
+        config([
+            'fmcg.push.service_account_path' => '/nonexistent/firebase.json',
+            'fmcg.push.credentials' => '/nonexistent/firebase.json',
+            'fmcg.push.project_id' => self::PROJECT,
+        ]);
         $this->changeStatus($lead, 'delivered')->assertOk();
         $this->assertCount(0, Http::recorded());
     }
